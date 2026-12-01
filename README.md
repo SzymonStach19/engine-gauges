@@ -47,7 +47,8 @@ całkiem (wtedy brak zegara dolotu).
 
 - `apps/szs_engine/main.js`: sygnały, DME, odświeżanie ekranu, log. Każdy callback w `guard()` (3 awarie w ~30 s
   kasują wszystkie aplikacje).
-- `cooldown.js`: zasada dochładzania turbo (czysta funkcja, testy w `test/szs_engine/cooldown.test.js`).
+- `cooldown.js`: zasada dochładzania turbo (czysta funkcja, testy w `test/szs_engine/cooldown.test.js`); jej stan
+  jest zapisywany w `cooldown.json` w folderze danych, więc przetrwa restart.
 - `vitals.js`: skalowanie sygnałów, co mówi każdy zegar i gotowość silnika. `dme.js`: odczyty z DME. `pages.js`: rysowanie.
 - `config.js`: wszystkie liczby do strojenia.
 - Czcionka liczb: Manrope 800, pochylona i zwężona (`kit/runtime/fonts/dial.json`, robiona przez

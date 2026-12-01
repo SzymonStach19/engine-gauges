@@ -41,12 +41,16 @@ module.exports = Object.freeze({
     //   load at or under lightLoad (idle, gentle driving) counts as 0
     //   engine off (rpm under engineOffRpm): heat falls offFactor times as fast (the electric pump cools on) [U]
     //   advice = heat x maxSec seconds of idling / gentle driving, shown once it is over showFromSec;
-    //   hot oil (>= hotOil) or coolant (>= hotCoolant) asks for at least hotMinSec
+    //   hot oil (>= hotOil) or coolant (>= hotCoolant) asks for at least hotMinSec; for hardHoldSec after load over
+    //   hardLoad at least what is left of it; the heat is saved and survives a restart (less the engine-off cooling)
     cooldown: {
         boostFull: 1.1,         // bar: this boost counts as full load
         torqueFull: 450,        // Nm: this crankshaft torque counts as full load
         lightLoad: 0.25,        // at or under this load the turbo cools
-        riseSec: 40,            // how fast the heat follows a higher load (time constant, s)
+        riseSec: 15,            // how fast the heat follows a higher load (time constant, s): 8 s of full load -> ~50 s
+        hardLoad: 0.8,          // load counted as hard driving...
+        hardHoldSec: 60,        // ...after which "Możesz wyłączyć" waits at least this long (counting down)
+        saveMs: 5000,           // the heat is saved to the data folder this often (survives a restart)
         maxSec: 120,            // the advice at heat 1: two minutes of idling after a long full-load run
         showFromSec: 10,        // shorter advice is not shown ("możesz wyłączyć")
         hotOil: 120, hotCoolant: 110, hotMinSec: 45,

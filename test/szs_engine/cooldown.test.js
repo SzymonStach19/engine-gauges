@@ -37,7 +37,7 @@ module.exports = [
         const a = createCooldown(C), b = createCooldown(C);
         const ta = run(a, 0, 8, HARD), tb = run(b, 0, 90, HARD);
         assert.ok(a.state(ta).sec < b.state(tb).sec, a.state(ta).sec + ' vs ' + b.state(tb).sec);
-        assert.ok(a.state(ta).sec > 0, 'an 8 s full-load overtake still shows a short wait: ' + a.state(ta).sec);
+        assert.ok(a.state(ta).sec > 0, 'an 8 s full-load overtake still shows a wait: ' + a.state(ta).sec);
     }],
     ['cooldown: cruising at medium load cools it only down to the cruise level', () => {
         const cd = createCooldown(C);
@@ -87,5 +87,38 @@ module.exports = [
         [null, undefined, {}, { rpm: 'x', boost: NaN, torque: Infinity }].forEach((d) => cd.sample(d, 100));
         cd.sample(HARD, NaN);
         assert.ok(cd.state(200));
+    }],
+    ['cooldown: an 8 s full-load overtake asks for about a minute (faster rise and the hold after hard load)', () => {
+        const cd = createCooldown(C);
+        const t = run(cd, 0, 8, HARD);
+        const s = cd.state(t);
+        assert.ok(s.sec >= 50 && s.sec <= C.hardHoldSec, '8 s full load: ' + s.sec);
+    }],
+    ['cooldown: never "fine" within hardHoldSec of hard load, counting down; engine off drops the hold', () => {
+        const cd = createCooldown(C);
+        let t = run(cd, 0, 2, HARD);                     // a short stab: little heat
+        t = run(cd, t, 20, IDLE);
+        const s = cd.state(t);
+        assert.strictEqual(s.why, 'load');
+        assert.ok(Math.abs(s.sec - (C.hardHoldSec - 20)) <= 1, 'what is left of the hold: ' + s.sec);
+        t = run(cd, t, C.hardHoldSec, IDLE);
+        assert.strictEqual(cd.state(t).sec, 0);
+        const off = createCooldown(C);
+        let t2 = run(off, 0, 2, HARD);
+        t2 = run(off, t2, 5, { rpm: 0 });
+        assert.ok(off.state(t2).sec < C.hardHoldSec - 10, 'engine off: no hold, ' + off.state(t2).sec);
+    }],
+    ['cooldown: the heat survives a restart, less the engine-off cooling of the break; nonsense is dropped', () => {
+        const cd = createCooldown(C);
+        const t = run(cd, 1000000, 120, HARD);
+        const st = cd.save(), before = cd.state(t).sec;
+        const back = createCooldown(C, JSON.parse(JSON.stringify(st)), t + 30000);
+        const s = back.state(t + 30000);
+        assert.ok(Math.abs(before - 30 * C.offFactor - s.sec) <= 1, before + ' -> ' + s.sec);
+        assert.notStrictEqual(s.why, 'nodata');
+        assert.strictEqual(createCooldown(C, st, t + 3600000).state(t + 3600000).sec, 0, 'an hour later: cool');
+        assert.strictEqual(createCooldown(C, st, t - 5000).state(t).heat, 0, 'a save from the future is dropped');
+        assert.strictEqual(createCooldown(C, { heat: 'x' }, t).state(t).why, 'nodata');
+        assert.strictEqual(createCooldown(C, null, t).state(t).why, 'nodata');
     }],
 ];

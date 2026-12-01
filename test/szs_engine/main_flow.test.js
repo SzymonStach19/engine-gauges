@@ -33,7 +33,7 @@ async function start(opts) {
     const tasu = createFakeTasu({ kpa: 201.3, baro: 101, oil: 99, rail: 215, timing: 14.5, egs: opts.egs });
     let drawn = [];
     const ctx = {
-        settings, log, dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'eg-main-')), spec: SPEC,
+        settings, log, dataDir: opts.dataDir || fs.mkdtempSync(path.join(os.tmpdir(), 'eg-main-')), spec: SPEC,
         signals: Object.assign({}, tasu, { watch: (iface, inst, h) => { (subs[iface] = subs[iface] || []).push(h); return Promise.resolve({ iface, available: true, proxy: null, error: null }); } }),
         ui: { isVisible: () => opts.visible !== false, onVisible: () => {}, onClick: () => {}, image: () => { frames.push(drawn); return Promise.resolve(); } },
         theme: () => themes.theme('m_tricolour'),
@@ -46,7 +46,7 @@ async function start(opts) {
     };
     const real = require(CFG);
     require.cache[CFG].exports = Object.assign({}, real, { sweepMs: 400, redrawMs: 100,
-        dme: Object.assign({}, real.dme, { signalGraceMs: 300, pollMs: 100 }), cooldown: Object.assign({}, real.cooldown, { riseSec: 2 }) });
+        dme: Object.assign({}, real.dme, { signalGraceMs: 300, pollMs: 100 }), cooldown: Object.assign({}, real.cooldown, { riseSec: 2, saveMs: 200 }) });
     const realResolve = Module._resolveFilename;
     Module._resolveFilename = function (req, parent) {
         if (/^\.\/kit\//.test(req) && parent && parent.filename && path.dirname(parent.filename) === APP) return realResolve.call(this, path.join(KIT, req.slice(6)), parent);
@@ -76,7 +76,7 @@ async function start(opts) {
         if (car.gearbox !== null) feed(I.BDS, 'basicDataSet', { valueTemperatureTransmissionOil: car.gearbox });
         if (car.boost !== null) feed(I.FES, 'statusSwitchDriveDynamicSport2', { displayBoostPressure: Math.round(car.boost * 100) });
     }, 50);
-    return { lines, frames, tasu, car, settings, last: () => frames[frames.length - 1] || [], stop: () => clearInterval(timer) };
+    return { lines, frames, tasu, car, settings, dataDir: ctx.dataDir, last: () => frames[frames.length - 1] || [], stop: () => clearInterval(timer) };
 }
 
 module.exports = [
@@ -112,6 +112,20 @@ module.exports = [
             r.tasu.sent.forEach((q) => assert.ok(q.sid === 0x22 || q.sid === 0x01, 'only reads: ' + JSON.stringify(q)));
             assert.ok(!r.tasu.sent.some((q) => q.sid === 0x01 && q.data[0] === 0x0E), 'no timing while the gearbox oil is there');
         } finally { r.stop(); }
+    }],
+    ['main: the turbo heat is saved and comes back after a restart', async () => {
+        const r = await start({});
+        let dir;
+        try {
+            r.car.rpm = 5000; r.car.torque = 440; r.car.boost = 1.15;
+            await until(() => fs.existsSync(path.join(r.dataDir, 'cooldown.json')) && JSON.parse(fs.readFileSync(path.join(r.dataDir, 'cooldown.json'), 'utf8')).heat > 0.3, 6000, 'the heat saved');
+            dir = r.dataDir;
+        } finally { r.stop(); }
+        const r2 = await start({ dataDir: dir });
+        try {
+            assert.ok(r2.lines.some((l) => /cooldown: restored heat 0\.[3-9]/.test(l)), r2.lines.filter((l) => /cooldown/.test(l)).join('; '));
+            assert.ok(!r2.lines.some((l) => /^ERR/.test(l)), r2.lines.join('\n'));
+        } finally { r2.stop(); }
     }],
     ['main: screen closed or setting off: nothing goes to the DME', async () => {
         const r = await start({ visible: false });

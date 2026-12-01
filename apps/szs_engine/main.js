@@ -8,6 +8,8 @@
  * Every callback goes through guard(): nothing may throw out (three app crashes in ~33 s wipe every app).
  * Tunables: config.js. Node 8 only.
  */
+const fs = require('fs');
+const path = require('path');
 const mgu = require('./kit/mgu');
 const Car = require('./kit/car');
 const { ReadOnlyDiag } = require('./kit/readonly-diag');
@@ -86,7 +88,22 @@ mgu.run({
             function engineOn() { const r = live().rpm; return isNum(r) && r >= cfg.cooldown.engineOffRpm; }
 
             /* ---------- the turbo cool-down ---------- */
-            const cool = createCooldown(cfg.cooldown);
+            // the heat survives a restart: read back from the data folder, saved every saveMs while it is not 0
+            const coolFile = ctx.dataDir ? path.join(ctx.dataDir, 'cooldown.json') : null;
+            let saved = null;
+            try { if (coolFile && fs.existsSync(coolFile)) saved = JSON.parse(fs.readFileSync(coolFile, 'utf8')); } catch (e) { log.warn('cooldown: saved state not read: ' + e.message); }
+            const cool = createCooldown(cfg.cooldown, saved, Date.now());
+            if (saved) log.info('cooldown: restored heat ' + cool.state(Date.now()).heat.toFixed(2) + ' (saved ' + Math.round((Date.now() - saved.at) / 1000) + ' s ago)');
+            let savedHeat = saved && saved.heat > 0 ? saved.heat : 0;
+            function saveCool() {
+                const st = cool.save();
+                if (!coolFile || (st.heat === 0 && savedHeat === 0)) return;          // nothing to keep: no write
+                const tmp = coolFile + '.tmp';
+                fs.writeFileSync(tmp, JSON.stringify(st));
+                fs.renameSync(tmp, coolFile);                                        // atomic: a power cut leaves the old file
+                savedHeat = st.heat;
+            }
+            setInterval(guard('cooldown save', saveCool), cfg.cooldown.saveMs);
             let coolWas = '';
             setInterval(guard('cooldown', () => {
                 const now = Date.now(), d = live();
@@ -172,7 +189,10 @@ mgu.run({
                     ', torque ' + (isNum(d.torque) ? d.torque.toFixed(0) : '-') + ', cooldown ' + s.why + ' ' + s.sec + ' s' +
                     (link ? ', dme sent ' + link.stats.sent + ' replies ' + link.stats.replies + ' blocked ' + link.stats.blocked : ''));
             }), 10000);
-            process.on('exit', () => { try { if (link) link.cancel(); } catch (e) { /* exiting */ } });
+            process.on('exit', () => {
+                try { if (link) link.cancel(); } catch (e) { /* exiting */ }
+                try { saveCool(); } catch (e) { /* exiting */ }
+            });
             sweepFrom = Date.now();
             changed();
             log.info('started: Silnik ' + ((ctx.spec && ctx.spec.version) || '?') + ', dme ' + (settings.get('dme') || 'auto'));
