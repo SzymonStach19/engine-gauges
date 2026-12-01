@@ -1,0 +1,103 @@
+'use strict';
+/**
+ * vitals.js - the car's raw engine values, scaled, and what each gauge says about them. Pure, Node 8, never throws.
+ *
+ *   scale(sc, raw)            raw x factor + offset, or null (invalid / not a number); sc = config.scaling.<key>
+ *   decodeTemps(v, S)         CDS.statusEngineTemperature -> { coolant, oil } (deg C, null each when not sent)
+ *   decodeBoost(v, S, psi)    FES.statusSwitchDriveDynamicSport2 -> bar over the outside air, or null
+ *                             (psi: the car is set to psi, the sport display then sends 0.1 psi steps [U])
+ *   decodeSoc(v)              Efficiencytainment2.statusChargeOfBatteryHybrid -> HV charge 0..100 %, or null (field name as
+ *                             Eco Quest reads it on the same car)
+ *   decodeHvTemp(v, S)        Efficiencytainment2.statusBatteryTemperature -> deg C, or null
+ *   powerKw(torque, rpm)      the engine's power from crankshaft torque (Nm) and rpm, kW (never negative), or null
+ *   createStore(staleMs)      the latest value of each gauge with its time and source: put(k, v, src, now) / get(k, now)
+ *   readiness(oil, cfg)       { f: 0..1 of the oil's warm-up to full power, ready, left: deg C still missing } or null
+ *   gauge(kind, v, cfg)       { f: 0..1 along the bar, level: 'cold'|'ok'|'high'|'hot'|'crit'|'none', text }
+ */
+const isNum = (x) => typeof x === 'number' && isFinite(x);
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const PSI_PER_BAR = 14.5038;
+
+function scale(sc, raw) {
+    if (!sc || !isNum(raw) || raw === sc.invalid || (sc.invalidFrom !== undefined && raw >= sc.invalidFrom)) return null;
+    return raw * sc.factor + (sc.offset || 0);
+}
+
+function decodeTemps(v, S) {
+    const out = { coolant: null, oil: null };
+    if (!v || typeof v !== 'object') return out;
+    const c = scale(S.temp, v.temperatureEngineDrive), o = scale(S.temp, v.temperatureEngineOilDrive);
+    out.coolant = isNum(c) && c > -40 && c < 160 ? c : null;
+    out.oil = isNum(o) && o > -40 && o < 170 ? o : null;
+    return out;
+}
+
+function decodeBoost(v, S, psi) {
+    const b = scale(S.boost, v && typeof v === 'object' ? v.displayBoostPressure : v);
+    if (!isNum(b)) return null;
+    const bar = psi ? b * 10 / PSI_PER_BAR : b;
+    return bar > -1.05 && bar < 4 ? bar : null;
+}
+
+function decodeSoc(v) {
+    let x = v;
+    if (v && typeof v === 'object') {
+        x = v.displayChargingConditionHighVoltageStorage;
+        if (x === undefined) {          // a list under some key, as the binding sometimes hands records over
+            const k = Object.keys(v).filter((n) => Array.isArray(v[n]) && v[n][0] && v[n][0].displayChargingConditionHighVoltageStorage !== undefined)[0];
+            x = k ? v[k][0].displayChargingConditionHighVoltageStorage : undefined;
+        }
+    }
+    return isNum(x) && x >= 0 && x <= 100 ? x : null;
+}
+
+function decodeHvTemp(v, S) {
+    const raw = v && typeof v === 'object' ? v.actualValueTemperatureHighVoltageStorage : v, t = scale(S.batteryTemp, raw);
+    return isNum(t) && t > -40 && t < 85 ? t : null;
+}
+
+function powerKw(torque, rpm) {
+    return isNum(torque) && isNum(rpm) ? Math.max(0, torque) * rpm / 9549 : null;
+}
+
+function createStore(staleMs) {
+    const vals = {};
+    return {
+        put(k, v, src, now) { if (isNum(v)) vals[k] = { v, src, at: now }; },
+        /** the value while fresh, else null */
+        get(k, now) { const e = vals[k]; return e && now - e.at <= staleMs && now >= e.at ? e.v : null; },
+        /** the entry while fresh: { v, src, at } */
+        entry(k, now) { const e = vals[k]; return e && now - e.at <= staleMs && now >= e.at ? e : null; },
+        /** when the value from src last came (0: never) */
+        lastFrom(k, src) { const e = vals[k]; return e && e.src === src ? e.at : 0; },
+    };
+}
+
+function readiness(oil, cfg) {
+    if (!isNum(oil)) return null;
+    const full = cfg.gauges.oil.cold, f = clamp((oil - cfg.warmFrom) / (full - cfg.warmFrom), 0, 1);
+    return { f, ready: oil >= full, left: Math.max(0, Math.ceil(full - oil)) };
+}
+
+function gauge(kind, v, cfg) {
+    const g = cfg.gauges[kind];
+    if (!g || !isNum(v)) return { f: 0, level: 'none', text: 'brak danych' };
+    const f = clamp((v - g.bar[0]) / (g.bar[1] - g.bar[0]), 0, 1);
+    if (kind === 'torque') return { f, level: v >= g.high ? 'high' : 'ok', text: v >= g.high ? 'pełna moc' : v < 20 ? 'bez obciążenia' : 'obciążenie' };
+    if (kind === 'iat' && v >= g.hot && v < g.crit) return { f, level: 'hot', text: 'ciepłe powietrze' };
+    if (kind === 'iat' && v < g.hot) return { f, level: v < g.cold ? 'cold' : 'ok', text: v < g.cold ? 'mroźne powietrze' : 'w normie' };
+    if (kind === 'boost') {
+        if (v >= g.high) return { f, level: 'high', text: 'pełne doładowanie' };
+        if (v > 0.15) return { f, level: 'ok', text: 'doładowanie' };
+        return { f, level: 'ok', text: v < -0.15 ? 'podciśnienie' : 'bez doładowania' };
+    }
+    if (v >= g.crit) return { f, level: 'crit', text: 'za gorący, zwolnij' };
+    if (v >= g.hot) return { f, level: 'hot', text: 'gorący' };
+    if (v < g.cold) {
+        if (kind === 'oil') return { f, level: 'cold', text: 'zimny, do ' + cfg.coldOil.rpmHint + ' obr.' };
+        return { f, level: 'cold', text: 'rozgrzewa się' };
+    }
+    return { f, level: 'ok', text: 'w normie' };
+}
+
+module.exports = { scale, decodeTemps, decodeBoost, decodeSoc, decodeHvTemp, powerKw, createStore, readiness, gauge, PSI_PER_BAR };

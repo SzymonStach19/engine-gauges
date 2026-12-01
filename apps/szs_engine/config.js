@@ -1,0 +1,99 @@
+'use strict';
+/* ===================== EDIT HERE =====================
+ * Every tunable of Silnik (szs_engine). Node 8: plain ES2017 only. [U] = a guess to check on the car.
+ * The car: X5 xDrive45e (G05 PHEV), B58B30 3.0 l six with one twin-scroll turbo, 210 kW / 450 Nm on its own.
+ */
+module.exports = Object.freeze({
+    // the gauges: where each zone starts (deg C / bar over the outside air). bar: the segment bar's range.
+    gauges: {
+        oil: { bar: [40, 150], cold: 70, hot: 125, crit: 135 },        // B58: ~100-115 C normal, up to ~130 C on a long climb [U]
+        coolant: { bar: [40, 130], cold: 70, hot: 112, crit: 120 },    // B58 runs 95-110 C (the map thermostat) [U]
+        boost: { bar: [-0.8, 1.6], high: 1.0 },                         // the B58's boost peaks ~1.1-1.3 bar [U]
+        torque: { bar: [0, 500], high: 400 },                           // crankshaft torque, Nm (B58 in the 45e: 450 Nm)
+        iat: { bar: [-20, 80], cold: 0, hot: 55, crit: 70 },           // intake air after the charge air cooler [U]
+        gearbox: { bar: [20, 140], cold: 50, hot: 115, crit: 125 },     // ZF 8HP oil, ~80-100 C normal [U]
+        segments: 16,
+        staleMs: 5000,          // a value older than this shows as "--"
+    },
+    // the cold-oil hint: under gauges.oil.cold the engine is not yet ready for full load
+    coldOil: { rpmHint: 4000 },
+    // the screen: which gauge sits where (centre = the biggest), and the needle check when the app opens
+    layout: ['iat', 'boost', 'oil', 'coolant', 'gearbox'],
+    // a gauge the car does not send takes this one's place (the gearbox oil is not sure on the 45e)
+    fallback: { gearbox: 'torque' },
+    // the gearbox oil counts only once it moved this much from its first value (some cars send a fixed number)
+    gearboxMoveC: 1,
+    // the bottom row of tiles: [kind, width units] (kinds: ready, cool, power, rpm, soc, hvtemp) and their scales
+    tiles: [['ready', 1], ['cool', 2], ['power', 1], ['hvtemp', 1], ['soc', 1]],
+    tileScale: { powerKw: 210, rpm: 7000, rpmRed: 6500 },         // B58 in the 45e: 210 kW, redline ~6500
+    // the HV battery's temperature: under cold / over warm the electric drive gives less power [U]
+    hvTemp: { bar: [-10, 50], cold: 10, warm: 40 },
+    // engine readiness (the bottom left tile): the oil's warm-up bar runs from warmFrom to gauges.oil.cold (full power)
+    warmFrom: 20,
+    sweepMs: 1800,
+
+    // the turbo cool-down (cooldown.js; the rule in ZASADY.md). The turbo's heat is a number 0..1:
+    //   load = max(boost / boostFull, torque / torqueFull), 0..1, while the engine runs
+    //   load over heat: heat climbs towards load with time constant riseSec (a long pull at full load -> 1)
+    //   load under heat: heat falls by 1 / maxSec each second, not under the load (cruising cools to the cruise level)
+    //   load at or under lightLoad (idle, gentle driving) counts as 0
+    //   engine off (rpm under engineOffRpm): heat falls offFactor times as fast (the electric pump cools on) [U]
+    //   advice = heat x maxSec seconds of idling / gentle driving, shown once it is over showFromSec;
+    //   hot oil (>= hotOil) or coolant (>= hotCoolant) asks for at least hotMinSec
+    cooldown: {
+        boostFull: 1.1,         // bar: this boost counts as full load
+        torqueFull: 450,        // Nm: this crankshaft torque counts as full load
+        lightLoad: 0.25,        // at or under this load the turbo cools
+        riseSec: 40,            // how fast the heat follows a higher load (time constant, s)
+        maxSec: 120,            // the advice at heat 1: two minutes of idling after a long full-load run
+        showFromSec: 10,        // shorter advice is not shown ("możesz wyłączyć")
+        hotOil: 120, hotCoolant: 110, hotMinSec: 45,
+        engineOffRpm: 300,
+        offFactor: 0.5,         // engine off: the turbo is not oil-cooled by the running engine, so it cools slower
+        staleMs: 3000,          // no boost / torque for this long: the heat holds (unknown load)
+        maxDtSec: 5,            // a longer gap between two samples counts as this (the app was paused)
+    },
+
+    // the car's raw values (BMW scalings): value = raw x factor + offset; invalid = no value
+    scaling: {
+        temp: { factor: 1, offset: -48, invalid: 255 },              // CDS.statusEngineTemperature (oil and coolant)
+        gearboxTemp: { factor: 1, offset: -48, invalid: 255 },
+        batteryTemp: { factor: 1, offset: -50, invalid: 255 },       // Efficiencytainment2.statusBatteryTemperature [U] (as Eco Quest)       // BasicDataSet.valueTemperatureTransmissionOil [U]
+        boost: { factor: 0.01, offset: 0, invalid: 255 },            // FES sport display, bar [U] (raw logged: 'raw FES boost')
+        ambient: { factor: 0.5, offset: -40, invalid: 255 },
+    },
+
+    // the engine unit (DME, diagnostic address 0x12), READ ONLY (kit/readonly-diag.js: 0x22 / OBD 0x01 only). Asked
+    // only while the screen is open and only for what the car's own signals do not send.
+    dme: {
+        ecu: 0x12,
+        pollMs: 600,            // one round of reads this often (screen open)
+        baroEveryMs: 60000,     // the outside air pressure again after this long
+        signalGraceMs: 8000,    // the car's own signal silent this long: ask the DME instead
+        // boost: absolute pressure in kPa; the outside air pressure (baro) is taken off
+        boost: [
+            { did: 'F470', bytes: 2, at: 3, factor: 0.03125, offset: 0, min: 20, max: 600 },   // OBD PID 0x70 boost sensor A, 1/32 kPa
+            { did: 'F40B', bytes: 1, at: 0, factor: 1, offset: 0, min: 20, max: 255 },         // OBD PID 0x0B manifold pressure, kPa
+            { obd: '0B', bytes: 1, at: 0, factor: 1, offset: 0, min: 20, max: 255 },
+        ],
+        baro: [
+            { did: 'F433', bytes: 1, at: 0, factor: 1, offset: 0, min: 50, max: 115 },
+            { obd: '33', bytes: 1, at: 0, factor: 1, offset: 0, min: 50, max: 115 },
+        ],
+        oil: [
+            { obd: '5C', bytes: 1, at: 0, factor: 1, offset: -40, min: -40, max: 170 },
+            { did: 'F45C', bytes: 1, at: 0, factor: 1, offset: -40, min: -40, max: 170 },
+        ],
+        iat: [
+            { did: 'F40F', bytes: 1, at: 0, factor: 1, offset: -40, min: -40, max: 150 },      // OBD PID 0x0F intake air
+            { obd: '0F', bytes: 1, at: 0, factor: 1, offset: -40, min: -40, max: 150 },
+        ],
+        coolant: [
+            { did: 'F405', bytes: 1, at: 0, factor: 1, offset: -40, min: -40, max: 150 },
+            { obd: '05', bytes: 1, at: 0, factor: 1, offset: -40, min: -40, max: 150 },
+        ],
+    },
+
+    redrawMs: 500,              // the screen again this often while open
+    statsLogMs: 300000,         // a status line in the log this often
+});
