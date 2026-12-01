@@ -101,6 +101,8 @@ mgu.run({
             /* ---------- the engine unit, read only, while the screen is open ---------- */
             let link = null, dme = null, dmeAt = 0;
             const missing = (k, now) => now - store.lastFrom(k, 'car') > cfg.dme.signalGraceMs;
+            // a gauge's fallback is read only once its own control unit did not answer either
+            const dmeFailed = (k) => !cfg.dme[k] || !!(dme && dme.status().failed[k]);
             function pollDme() {
                 const now = Date.now();
                 if (settings.get('dme') === 'off' || !ui.isVisible('MAIN') || now - dmeAt < cfg.dme.pollMs) return;
@@ -108,11 +110,17 @@ mgu.run({
                 const want = ['oil', 'coolant'].filter((k) => missing(k, now));
                 if (cfg.layout.indexOf('iat') >= 0) want.push('iat');            // intake air: the car's signals have none
                 if (engineOn() && missing('boost', now)) want.unshift('boost');
+                if (cfg.layout.indexOf('gearbox') >= 0 && missing('gearbox', now)) want.push('gearbox');     // from the gearbox unit
+                // a fallback the screen shows now (the gearbox oil not sent): read it too, engine running
+                Object.keys(cfg.fallback).forEach((k) => {
+                    const fb = cfg.fallback[k];
+                    if (cfg.layout.indexOf(k) >= 0 && !store.get(k, now) && dmeFailed(k) && cfg.dme[fb] && engineOn()) want.push(fb);
+                });
                 if (!want.length) return;
                 if (!link) {
                     link = new ReadOnlyDiag(ctx.signals, log);
                     link.init().then(guard('dme ready', () => log.info('dme: link ' + (link.error ? 'error ' + link.error : 'ready'))), (e) => log.warn('dme: ' + e));
-                    dme = createDme({ link, DidReader, cfg: cfg.dme, log, onValue: guard('dme value', (k, v) => put(k, v, 'dme')) });
+                    dme = createDme({ link, DidReader, cfg: cfg.dme, log, onValue: guard('dme value', (k, v) => put(k, v, k === 'gearbox' ? 'egs' : 'dme')) });
                     return;
                 }
                 if (!link.ready) return;

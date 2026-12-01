@@ -28,7 +28,7 @@ Przy każdym otwarciu ekranu wskazówki robią „check”: wychodzą do końca 
 | obok | Doładowanie, bar nad ciśnieniem otoczenia | FES `statusSwitchDriveDynamicSport2.displayBoostPressure`; jeśli auto go nie podaje: DME (OBD 0x70 / 0x0B minus ciśnienie otoczenia 0x33) |
 | obok | Płyn chłodzący, °C | CDS `statusEngineTemperature`; zapasowo DME OBD 0x05 |
 | brzeg | Powietrze w dolocie, °C | tylko DME (OBD 0x0F), bo auto tego nie wysyła |
-| brzeg | Olej w skrzyni (ZF 8HP), °C | `BasicDataSet.valueTemperatureTransmissionOil`, pokazywany dopiero, gdy wartość się zmienia (niektóre auta wysyłają stałą liczbę). Bez niego w tym miejscu jest **moment obrotowy** (FES `statusActualValueTorque2`) |
+| brzeg | Olej w skrzyni (ZF 8HP), °C | `BasicDataSet.valueTemperatureTransmissionOil`, pokazywany dopiero, gdy wartość się zmienia (niektóre auta wysyłają stałą liczbę); jeśli auto go nie poda: sterownik skrzyni EGS (0x18, identyfikator `6000`, potwierdzony na G22 z ZF 8HP; dopisek `EGS`). Gdy i EGS nie odpowie, w tym miejscu jest **kąt zapłonu** z DME (OBD 0x0E, stopnie przed GMP; poniżej 0° napis „zapłon cofnięty”, czyli DME cofa zapłon przez spalanie stukowe) |
 
 Olej jest w środku, bo w hybrydzie silnik często pracuje na zimnym oleju, a to dla B58 największe ryzyko przy ostrej
 jeździe. Co gdzie stoi, ustawiasz w `config.js` → `layout` (kolejność od lewej, trzeci = środek), zastępstwa w `fallback`. Strefy (zimny, gorący,

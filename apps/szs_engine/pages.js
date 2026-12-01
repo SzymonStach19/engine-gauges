@@ -27,7 +27,7 @@ const LEVEL = { cold: M_LIGHT, ok: C.sub, high: C.crit, hot: C.warn, crit: C.cri
 // each gauge: its name under the dial and its unit
 const KINDS = {
     oil: { name: 'Olej', unit: '°C' }, coolant: { name: 'Płyn chł.', unit: '°C' }, boost: { name: 'Doładowanie', unit: 'bar' },
-    torque: { name: 'Moment', unit: 'Nm' }, iat: { name: 'Dolot', unit: '°C' }, gearbox: { name: 'Skrzynia', unit: '°C' },
+    torque: { name: 'Moment', unit: 'Nm' }, iat: { name: 'Dolot', unit: '°C' }, gearbox: { name: 'Skrzynia', unit: '°C' }, hpfp: { name: 'Wtrysk', unit: 'bar' }, timing: { name: 'Zapłon', unit: '°' },
 };
 // the five places: centre x, radius (biggest in the middle); all rings centred at DIAL_Y
 const SLOTS = [{ x: 128, r: 74 }, { x: 452, r: 104 }, { x: 800, r: 138 }, { x: 1148, r: 104 }, { x: 1472, r: 74 }];
@@ -77,12 +77,15 @@ const A0 = -135, A1 = 135;
 /** the ticks [value, label] and zones of a gauge's scale */
 function scaleOf(kind, g) {
     if (kind === 'boost') return { red: g.high, ticks: [[g.bar[0], dec(g.bar[0])], [0, '0'], [g.high, dec(g.high)], [g.bar[1], dec(g.bar[1])]] };
+    if (kind === 'timing') return { cold: g.low, ticks: [[g.bar[0], String(g.bar[0])], [0, '0'], [20, '20'], [g.bar[1], String(g.bar[1])]] };
+    if (kind === 'hpfp') return { red: g.high, ticks: [[0, '0'], [g.bar[1] / 2, String(g.bar[1] / 2)], [g.bar[1], String(g.bar[1])]] };
     if (kind === 'torque') return { red: g.high, ticks: [[0, '0'], [g.bar[1] / 2, String(g.bar[1] / 2)], [g.bar[1], String(g.bar[1])]] };
     return { red: g.hot, cold: g.cold, ticks: [[g.bar[0], String(g.bar[0])], [g.hot, String(g.hot)], [g.bar[1], String(g.bar[1])]] };
 }
 function valueText(kind, v) {
     if (!isNum(v)) return '--';
     if (kind === 'boost') return (v < -0.05 ? '-' : '') + dec(Math.abs(v));
+    if (kind === 'timing') return (v < -0.25 ? '-' : '') + dec(Math.abs(v));
     return String(Math.round(v));
 }
 
@@ -124,7 +127,7 @@ function dial(cv, cx, cy, r, kind, e, cfg, sweep, font) {
     caps(cv, k.name, cx, ny, ns, C.text, 'center');
     if (sweep !== null) return;
     const note = v === null ? 'brak danych' : st.level !== 'ok' ? st.text : e && isNum(e.peak) ? 'maks. ' + valueText(kind, e.peak) + ' ' + k.unit : st.text;
-    text(cv, note + (e && e.src === 'dme' ? '  ·  DME' : ''), cx, ny + ns + 10, ns, st.level === 'ok' || v === null ? C.faint : LEVEL[st.level], 'center', 'label');
+    text(cv, note + (e && (e.src === 'dme' || e.src === 'egs') ? '  ·  ' + e.src.toUpperCase() : ''), cx, ny + ns + 10, ns, st.level === 'ok' || v === null ? C.faint : LEVEL[st.level], 'center', 'label');
 }
 
 /** What the cool-down says, in words. */
@@ -234,7 +237,7 @@ function engine(cv, t, m) {
     const gs = m.gauges || {}, layout = (m.cfg.layout || []).slice(0, SLOTS.length), sweep = isNum(m.sweep) ? m.sweep : null;
     const font = m.font || 'dial';
     layout.forEach((kind, i) => {
-        // a gauge the car does not send gives its place to its fallback (the gearbox oil -> the torque)
+        // a gauge the car does not send gives its place to its fallback (the gearbox oil -> the ignition timing)
         const fb = m.cfg.fallback && m.cfg.fallback[kind], has = gs[kind] && isNum(gs[kind].v);
         const k = fb && !has && sweep === null ? fb : kind;
         dial(cv, SLOTS[i].x, DIAL_Y, SLOTS[i].r, k, gs[k], m.cfg, sweep, font);

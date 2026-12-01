@@ -12,6 +12,8 @@ module.exports = Object.freeze({
         torque: { bar: [0, 500], high: 400 },                           // crankshaft torque, Nm (B58 in the 45e: 450 Nm)
         iat: { bar: [-20, 80], cold: 0, hot: 55, crit: 70 },           // intake air after the charge air cooler [U]
         gearbox: { bar: [20, 140], cold: 50, hot: 115, crit: 125 },     // ZF 8HP oil, ~80-100 C normal [U]
+        hpfp: { bar: [0, 350], high: 300 },                             // fuel rail (direct injection), bar; B58 up to ~350 [U]
+        timing: { bar: [-10, 40], low: 0 },                             // ignition advance, deg before TDC; under low: retarded (knock) [U]
         segments: 16,
         staleMs: 5000,          // a value older than this shows as "--"
     },
@@ -20,7 +22,7 @@ module.exports = Object.freeze({
     // the screen: which gauge sits where (centre = the biggest), and the needle check when the app opens
     layout: ['iat', 'boost', 'oil', 'coolant', 'gearbox'],
     // a gauge the car does not send takes this one's place (the gearbox oil is not sure on the 45e)
-    fallback: { gearbox: 'torque' },
+    fallback: { gearbox: 'timing' },
     // the gearbox oil counts only once it moved this much from its first value (some cars send a fixed number)
     gearboxMoveC: 1,
     // the bottom row of tiles: [kind, width units] (kinds: ready, cool, power, rpm, soc, hvtemp) and their scales
@@ -63,7 +65,7 @@ module.exports = Object.freeze({
         ambient: { factor: 0.5, offset: -40, invalid: 255 },
     },
 
-    // the engine unit (DME, diagnostic address 0x12), READ ONLY (kit/readonly-diag.js: 0x22 / OBD 0x01 only). Asked
+    // the engine unit (DME, diagnostic address 0x12; a candidate with its own ecu goes to that unit), READ ONLY (kit/readonly-diag.js: 0x22 / OBD 0x01 only). Asked
     // only while the screen is open and only for what the car's own signals do not send.
     dme: {
         ecu: 0x12,
@@ -83,6 +85,20 @@ module.exports = Object.freeze({
         oil: [
             { obd: '5C', bytes: 1, at: 0, factor: 1, offset: -40, min: -40, max: 170 },
             { did: 'F45C', bytes: 1, at: 0, factor: 1, offset: -40, min: -40, max: 170 },
+        ],
+        // the gearbox oil from the gearbox unit (EGS, address 0x18) when the car's BasicDataSet does not send it
+        gearbox: [
+            { ecu: 0x18, did: '6000', bytes: 1, at: 0, factor: 1, offset: -40, min: -40, max: 160 },   // ZF 8HP oil temp (read on a G22)
+            { ecu: 0x18, did: 'DA12', bytes: 1, at: 0, factor: 1, offset: -48, min: -40, max: 160 },   // forum report, not confirmed [U]
+        ],
+        timing: [
+            { obd: '0E', bytes: 1, at: 0, factor: 0.5, offset: -64, min: -64, max: 63.5 },    // OBD PID 0x0E timing advance, cylinder 1
+            { did: 'F40E', bytes: 1, at: 0, factor: 0.5, offset: -64, min: -64, max: 63.5 },
+        ],
+        hpfp: [
+            { did: 'F423', bytes: 2, at: 0, factor: 0.1, offset: 0, min: 0, max: 500 },        // OBD PID 0x23 fuel rail gauge pressure, 10 kPa
+            { did: 'F459', bytes: 2, at: 0, factor: 0.1, offset: -1, min: 0, max: 500 },       // OBD PID 0x59 fuel rail absolute pressure
+            { obd: '23', bytes: 2, at: 0, factor: 0.1, offset: 0, min: 0, max: 500 },
         ],
         iat: [
             { did: 'F40F', bytes: 1, at: 0, factor: 1, offset: -40, min: -40, max: 150 },      // OBD PID 0x0F intake air

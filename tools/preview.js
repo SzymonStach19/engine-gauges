@@ -28,7 +28,7 @@ if (scene === 'hard') {
     g = { oil: { v: 102, peak: 104 }, coolant: { v: 96, peak: 97 }, boost: { v: 0.1, peak: 0.4 }, torque: { v: 95, peak: 180 }, iat: { v: 28, src: 'dme' }, power: { v: 16, peak: 60 }, rpm: { v: 1600 }, soc: { v: 71 }, hvtemp: { v: 24 } };
 } else if (scene === 'cold') {
     run(10, { rpm: 1200, boost: 0, torque: 60, oil: 38, coolant: 52 });
-    g = { oil: { v: 38, src: 'dme' }, coolant: { v: 52 }, boost: { v: 0.0, src: 'dme' }, torque: { v: 40 }, iat: { v: 4, src: 'dme' }, power: { v: 5 }, rpm: { v: 1200 }, soc: { v: 88 }, hvtemp: { v: 6 } };
+    g = { oil: { v: 38, src: 'dme' }, coolant: { v: 52 }, boost: { v: 0.0, src: 'dme' }, torque: { v: 40 }, timing: { v: 12.5, src: 'dme' }, iat: { v: 4, src: 'dme' }, power: { v: 5 }, rpm: { v: 1200 }, soc: { v: 88 }, hvtemp: { v: 6 } };
 }
 const cv = new Canvas(1600, 520);
 P.draw(0, cv, themes.theme('m_tricolour'), { gauges: g, cool: cd.state(t), cfg, parked: true, sweep: scene === 'sweep' ? P.sweepAt(0.42) : null, font: process.argv[4] });

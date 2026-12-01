@@ -25,11 +25,12 @@ async function until(fn, ms, what) {
 }
 
 async function start(opts) {
+    opts = opts || {};
     const subs = {}, lines = [], values = {}, listeners = [], frames = [];
     SPEC.settings.forEach((s) => { values[s.key] = s.default; });
     const settings = { get: (k) => values[k], set: (k, v) => { values[k] = v; listeners.forEach((fn) => fn(k, v)); }, onChange: (fn) => listeners.push(fn) };
     const log = { info: (m) => lines.push(m), warn: (m) => lines.push('WARN ' + m), error: (m) => lines.push('ERR ' + m) };
-    const tasu = createFakeTasu({ kpa: 201.3, baro: 101, oil: 99 });
+    const tasu = createFakeTasu({ kpa: 201.3, baro: 101, oil: 99, rail: 215, timing: 14.5, egs: opts.egs });
     let drawn = [];
     const ctx = {
         settings, log, dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'eg-main-')), spec: SPEC,
@@ -89,7 +90,8 @@ module.exports = [
             r.tasu.sent.forEach((q) => assert.ok(q.sid === 0x22 || q.sid === 0x01, 'only reads: ' + JSON.stringify(q)));
             assert.ok(r.tasu.sent.some((q) => q.sid === 0x22 && q.data[0] === 0xF4 && q.data[1] === 0x0F), 'intake air asked');
             assert.ok(!r.tasu.sent.some((q) => q.sid === 0x01 && q.data[0] === 0x5C), 'oil not asked: the car sends it');
-            assert.ok(r.last().indexOf('MOMENT') >= 0 && r.last().indexOf('SKRZYNIA') < 0, 'a fixed gearbox value: the torque in its place');
+            await until(() => r.last().indexOf('ZAPŁON') >= 0 && r.last().indexOf('14,5') >= 0, 3000, 'a fixed gearbox value: the ignition timing from the DME in its place: ' + r.last().join(','));
+            assert.ok(r.last().indexOf('SKRZYNIA') < 0 && r.last().indexOf('MOMENT') < 0);
             assert.ok(r.last().indexOf('GOTOWOŚĆ') >= 0 && r.last().indexOf('Gotowy') >= 0, 'oil 110: full power');
             assert.ok(r.last().indexOf('BATERIA HV') >= 0 && r.last().indexOf('57') >= 0, 'the HV charge tile: ' + r.last().join(','));
             assert.ok(r.last().indexOf('TEMP. BATERII') >= 0 && r.last().indexOf('27') >= 0, 'the HV temperature tile: ' + r.last().join(','));
@@ -99,6 +101,16 @@ module.exports = [
             await until(() => r.lines.some((l) => /cooldown: load, [1-9]\d* s/.test(l)), 6000, 'the cool-down: ' + r.lines.filter((l) => /cooldown/.test(l)).join('; '));
             await until(() => r.last().some((s) => /poczekaj/i.test(s)), 2000, 'the wait on screen');
             assert.ok(!r.lines.some((l) => /^ERR/.test(l)), r.lines.filter((l) => /^ERR/.test(l)).join('\n'));
+        } finally { r.stop(); }
+    }],
+    ['main: the gearbox oil from the gearbox unit (EGS, read only) when the car does not send it', async () => {
+        const r = await start({ egs: 88 });
+        try {
+            r.car.gearbox = null;
+            await until(() => r.last().indexOf('SKRZYNIA') >= 0 && r.last().indexOf('88') >= 0 && r.last().some((x) => /EGS/.test(x)), 4000, 'the gearbox oil from the EGS: ' + r.last().join(','));
+            assert.ok(r.tasu.sent.some((q) => q.target === 0x18 && q.sid === 0x22));
+            r.tasu.sent.forEach((q) => assert.ok(q.sid === 0x22 || q.sid === 0x01, 'only reads: ' + JSON.stringify(q)));
+            assert.ok(!r.tasu.sent.some((q) => q.sid === 0x01 && q.data[0] === 0x0E), 'no timing while the gearbox oil is there');
         } finally { r.stop(); }
     }],
     ['main: screen closed or setting off: nothing goes to the DME', async () => {

@@ -83,6 +83,8 @@ function gauge(kind, v, cfg) {
     const g = cfg.gauges[kind];
     if (!g || !isNum(v)) return { f: 0, level: 'none', text: 'brak danych' };
     const f = clamp((v - g.bar[0]) / (g.bar[1] - g.bar[0]), 0, 1);
+    if (kind === 'timing') return v < g.low ? { f, level: 'hot', text: 'zapłon cofnięty' } : { f, level: 'ok', text: 'wyprzedzenie' };
+    if (kind === 'hpfp') return { f, level: v >= g.high ? 'high' : 'ok', text: v >= g.high ? 'pełne obciążenie' : 'wtrysk' };
     if (kind === 'torque') return { f, level: v >= g.high ? 'high' : 'ok', text: v >= g.high ? 'pełna moc' : v < 20 ? 'bez obciążenia' : 'obciążenie' };
     if (kind === 'iat' && v >= g.hot && v < g.crit) return { f, level: 'hot', text: 'ciepłe powietrze' };
     if (kind === 'iat' && v < g.hot) return { f, level: v < g.cold ? 'cold' : 'ok', text: v < g.cold ? 'mroźne powietrze' : 'w normie' };

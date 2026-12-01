@@ -32,6 +32,8 @@ module.exports = [
         assert.strictEqual(V.gauge('coolant', 125, cfg).level, 'crit');
         assert.strictEqual(V.gauge('boost', 1.2, cfg).level, 'high');
         assert.strictEqual(V.gauge('boost', null, cfg).level, 'none');
+        assert.strictEqual(V.gauge('timing', -3, cfg).level, 'hot');
+        assert.strictEqual(V.gauge('timing', 12, cfg).level, 'ok');
         assert.ok(V.gauge('oil', 999, cfg).f === 1 && V.gauge('oil', -99, cfg).f === 0);
     }],
     ['vitals: readiness: the oil\'s warm-up to full power', () => {
