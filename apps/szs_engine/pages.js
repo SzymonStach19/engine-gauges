@@ -18,10 +18,25 @@ const V = require('./vitals');
 
 const TABS = ['Silnik'];
 const W = 1600;
-const C = { bg: '#000000', card: '#111113', text: '#f2f2f2', sub: '#9b9b9f', faint: '#5f5f63', track: '#242427',
+const C = { bg: '#000000', card: '#111113', edge: '#1e1e21', text: '#f2f2f2', sub: '#9b9b9f', faint: '#5f5f63', track: '#242427',
     warn: '#e0a14b', crit: '#e7222e' };
 // BMW M's colours along a scale: M light blue, M blue (lifted to read on black), into M red
 const M_RAMP = ['#81c4ff', '#3f7fc8', '#2c5fa8', '#b03a5a', '#e7222e'];
+/**
+ * The colours by driving mode (m.theme: vitals.themeOf): hybrid as it always was, sport reddish (the background, the
+ * cards and the rings from light coral to M red), electric bluish (the rings from ice to deep blue). The warnings
+ * (hot, critical) keep their own colours in every one.
+ */
+const THEMES = {
+    hybrid: { bg: '#000000', card: '#111113', track: '#242427', edge: '#1e1e21', hot: '#e7222e', ramp: ['#81c4ff', '#3f7fc8', '#2c5fa8', '#b03a5a', '#e7222e'] },
+    sport: { bg: '#0b0303', card: '#170a0b', track: '#2d1517', edge: '#2a1416', hot: '#e7222e', ramp: ['#ffc2b5', '#f58f80', '#ec5f55', '#e23a3d', '#e7222e'] },
+    electric: { bg: '#01040b', card: '#0a1019', track: '#17233a', edge: '#16233a', hot: '#6fc3ff', ramp: ['#d6efff', '#9fd4ff', '#6fb2f2', '#4a8fde', '#2c64c4'] },
+};
+function applyTheme(name) {
+    const th = THEMES[name] || THEMES.hybrid;
+    C.bg = th.bg; C.card = th.card; C.track = th.track; C.edge = th.edge; C.powerHot = th.hot;
+    M_RAMP.length = 0; Array.prototype.push.apply(M_RAMP, th.ramp);
+}
 const M_LIGHT = M_RAMP[0];
 const LEVEL = { cold: M_LIGHT, ok: C.sub, high: C.crit, hot: C.warn, crit: C.crit, none: C.faint };
 // each gauge: its name under the dial and its unit
@@ -182,9 +197,10 @@ function powerDial(cv, cx, cy, r, gs, cfg, sweep, font, m) {
     const km = cfg.powerUnit === 'KM', u = (x) => (km ? x * KM_PER_KW : x);
     const total = v === null && ev === null ? null : (v || 0) + Math.max(0, ev || 0);
     const val = sweep !== null ? '' : total === null ? '--' : String(Math.round(u(total))), vs = Math.round(r * (val.length >= 4 ? 0.36 : 0.44));
-    // the total turns reddish the more power there is: white up to 30 % of the most the two can give, M red at full
+    // the total turns reddish the more power there is (bluish in the electric theme): white up to 30 % of the most the
+    // two can give, the theme's hot colour at full
     const hot = total === null ? 0 : clamp((total / (T.powerKw + T.eKw) - 0.3) / 0.7, 0, 1);
-    if (val) text(cv, val, cx, cy + vs * 0.36, vs, total === null ? C.faint : hexMix('#f2f2f2', '#e7222e', hot), 'center', font);
+    if (val) text(cv, val, cx, cy + vs * 0.36, vs, total === null ? C.faint : hexMix('#f2f2f2', C.powerHot || '#e7222e', hot), 'center', font);
     text(cv, km ? 'KM' : 'kW', cx, cy + r * 0.36, Math.max(15, Math.round(r * 0.14)), C.sub, 'center', 'label');
     // who gives what, inside the rings under the total: "182  64" (the engine grey, the electric motor blue; with
     // recuperation the blue one is what comes back, the inner ring lit light blue)
@@ -293,8 +309,8 @@ function coolWords(s) {
 
 /** A tile of the bottom row: near-black with a hairline edge, the name in capitals, a detail on the right of it. */
 function tile(cv, x, y, w, h, name, detail, mark) {
-    cv.roundRect(x, y, w, h, 14, '#0c0c0e');
-    cv.strokeRoundRect(x, y, w, h, 14, 1, '#1e1e21');
+    cv.roundRect(x, y, w, h, 14, C.card);
+    cv.strokeRoundRect(x, y, w, h, 14, 1, C.edge);
     let nx = x + 18;
     if (mark) nx += stripe(cv, x + 18, y + 15, 14) + 10;
     caps(cv, name, nx, y + 28, 14, C.sub);
@@ -477,10 +493,11 @@ function sweepAt(p) {
 
 const PAGES = [engine];
 function draw(i, cv, t, m) {
+    applyTheme(m.theme);
     cv.fillRect(0, 0, W, 520, C.bg);
     (PAGES[clamp(i | 0, 0, PAGES.length - 1)])(cv, t, m);
     // no badge in the tab bar: the cool-down shows in its own tile
     G.frame(cv, Object.assign({}, t, { bg: C.bg, sel: M_LIGHT, selText: C.text, dim: C.sub }), TABS, i, []);
 }
 
-module.exports = { TABS, draw, coolWords, sweepAt, mAt, stripe, COLORS: C, KINDS };
+module.exports = { THEMES, TABS, draw, coolWords, sweepAt, mAt, stripe, COLORS: C, KINDS };

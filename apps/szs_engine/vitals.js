@@ -10,6 +10,9 @@
  *                             is 0..255 (S.soc: raw x 100 / 255; on the car raw 115 with 21 km electric range)
  *   decodeHvTemp(v, S)        Efficiencytainment2.statusBatteryTemperature -> deg C, or null
  *   powerKw(torque, rpm)      the engine's power from crankshaft torque (Nm) and rpm, kW (never negative), or null
+ *   decodeDriveMode(v)        FES.statusFESVehicleDynamicSwitchHMI -> the mode's name (PHEV_SPORT_PLUS, PHEV_HYBRID_ECO, ...)
+ *                             or null (wire numbers as Eco Quest reads them; PHEV_HYBRID_ECO seen on the car)
+ *   themeOf(name)             -> 'sport' | 'electric' | 'hybrid': the screen's colours for a driving mode
  *   createStore(staleMs)      the latest value of each gauge with its time and source: put(k, v, src, now) / get(k, now)
  *   readiness(oil, cfg)       { f: 0..1 of the oil's warm-up to full power, ready, left: deg C still missing } or null
  *   gauge(kind, v, cfg)       { f: 0..1 along the bar, level: 'cold'|'ok'|'high'|'hot'|'crit'|'none', text }
@@ -62,6 +65,26 @@ function powerKw(torque, rpm) {
     return isNum(torque) && isNum(rpm) ? Math.max(0, torque) * rpm / 9549 : null;
 }
 
+// actualValueModeDrivingExperience: wire numbers -> names (a name may also come as it is)
+const MODES = {
+    1: 'SPORT_DYNAMIC', 2: 'SPORT_EXPERT', 3: 'SPORT_INDIVIDUAL', 4: 'COMFORT', 5: 'COMFORT_PLUS', 6: 'COMFORT_INDIVIDUAL',
+    7: 'ECO_PRO_EFFICIENT', 8: 'ECO_PRO_PLUS', 9: 'ECO_PRO_INDIVIDUAL', 10: 'ADAPTIVE', 15: 'PHEV_SPORT_STANDARD',
+    16: 'PHEV_SPORT_INDIVIDUAL', 17: 'PHEV_HYBRID_STANDARD', 18: 'PHEV_HYBRID_ECO', 19: 'PHEV_HYBRID_COMFORT',
+    20: 'PHEV_ELECTRIC_STANDARD', 21: 'PHEV_ELECTRIC_INDIVIDUAL', 23: 'PHEV_SPORT_PLUS', 28: 'BOOST',
+};
+function decodeDriveMode(v) {
+    const raw = v && typeof v === 'object' ? v.actualValueModeDrivingExperience : v;
+    if (raw === undefined || raw === null || raw === '') return null;
+    const n = isNum(raw) ? raw : /^\d+$/.test(String(raw)) ? Number(raw) : null;
+    return n !== null ? MODES[n] || null : String(raw).toUpperCase();
+}
+function themeOf(name) {
+    const m = String(name || '');
+    if (/SPORT|BOOST/.test(m)) return 'sport';
+    if (/ELECTRIC/.test(m)) return 'electric';
+    return 'hybrid';
+}
+
 function createStore(staleMs) {
     const vals = {};
     return {
@@ -104,4 +127,4 @@ function gauge(kind, v, cfg) {
     return { f, level: 'ok', text: 'w normie' };
 }
 
-module.exports = { scale, decodeTemps, decodeBoost, decodeSoc, decodeHvTemp, powerKw, createStore, readiness, gauge, PSI_PER_BAR };
+module.exports = { decodeDriveMode, themeOf, scale, decodeTemps, decodeBoost, decodeSoc, decodeHvTemp, powerKw, createStore, readiness, gauge, PSI_PER_BAR };

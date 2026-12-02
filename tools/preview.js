@@ -31,6 +31,6 @@ if (scene === 'hard' || scene === 'stop') {
     g = { oil: { v: 38, src: 'dme' }, coolant: { v: 52 }, boost: { v: 0.0, src: 'dme' }, torque: { v: 40 }, timing: { v: 12.5, src: 'dme' }, iat: { v: 4, src: 'dme' }, power: { v: 5 }, ekw: { v: 12 }, rpm: { v: 1200 }, soc: { v: 88 }, hvtemp: { v: 6 }, hvv: { v: 361 }, avail: { v: 41 } };
 }
 const cv = new Canvas(1600, 520);
-P.draw(0, cv, themes.theme('m_tricolour'), { gauges: g, cool: cd.state(t), cfg, parked: scene !== 'hard', sweep: scene === 'sweep' ? P.sweepAt(0.42) : null, font: process.argv[4] });
+P.draw(0, cv, themes.theme('m_tricolour'), { theme: process.env.THEME || 'hybrid', gauges: g, cool: cd.state(t), cfg, parked: scene !== 'hard', sweep: scene === 'sweep' ? P.sweepAt(0.42) : null, font: process.argv[4] });
 fs.writeFileSync(process.argv[2], cv.png());
 console.log(process.argv[2] + ' (' + scene + ')');

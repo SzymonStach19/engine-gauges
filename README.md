@@ -7,6 +7,16 @@ zegarów w stylu M, w środku największy: **MOC**. Na dole kafle z temperaturam
 
 Przy każdym otwarciu ekranu wskazówki robią „check”: wychodzą do końca skali i wracają (`config.js` → `sweepMs`).
 
+## Kolory według trybu jazdy
+
+Ekran zmienia kolory razem z przełącznikiem trybu jazdy (FES `statusFESVehicleDynamicSwitchHMI`, na aucie działa): **Sport**
+(wszystkie warianty, też Boost) czerwonawe tło i pierścienie, **Hybrid** (i Comfort, Eco Pro, Adaptive) jak zawsze,
+**Electric** niebieskawe. Ostrzeżenia zostają w swoich kolorach. Wyłączenie: `config.js` → `modeThemes: false`.
+
+| Sport | Hybrid | Electric |
+|---|---|---|
+| ![Sport](docs/theme-sport.png) | ![Hybrid](docs/theme-hybrid.png) | ![Electric](docs/theme-electric.png) |
+
 ## Zegary (od lewej, `config.js` → `layout`)
 
 | Zegar | Skąd wartość |

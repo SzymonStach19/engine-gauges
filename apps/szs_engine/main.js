@@ -51,7 +51,7 @@ mgu.run({
             };
 
             /* ---------- the car's own signals ---------- */
-            let gearboxFirst = null, gearboxMoved = false, socRawMax = -1;
+            let gearboxFirst = null, gearboxMoved = false, socRawMax = -1, driveMode = null;
             const extra = {
                 [CDS]: {
                     statusEngineTemperature: guard('temperatures', (v) => {
@@ -82,6 +82,11 @@ mgu.run({
                     }),
                 },
                 [FES]: {
+                    // the driving mode: the screen's colours (sport reddish, hybrid as always, electric bluish)
+                    statusFESVehicleDynamicSwitchHMI: guard('driving mode', (v) => {
+                        const name = V.decodeDriveMode(v);
+                        if (name && name !== driveMode) { driveMode = name; log.info('driving mode: ' + name + ' -> ' + V.themeOf(name)); changed(); }
+                    }),
                     statusSwitchDriveDynamicSport2: guard('boost', (v) => {
                         logRaw('FES boost', v && v.displayBoostPressure);
                         put('boost', V.decodeBoost(v, S, false), 'car');
@@ -168,7 +173,7 @@ mgu.run({
                 const now = Date.now(), g = {};
                 cfg.layout.concat(cfg.tiles.map((t) => t[0].replace(/^t:/, '')), Object.keys(cfg.fallback).map((k) => cfg.fallback[k]), ['oil', 'coolant', 'iat', 'gearbox', 'timing', 'power', 'ekw', 'rpm', 'soc', 'hvtemp', 'hvv', 'avail']).forEach((k) => { const e = store.entry(k, now); g[k] = { v: e ? e.v : null, src: e ? e.src : null, peak: peak[k], low: low[k] }; });
                 const sp = live().speed;
-                return { gauges: g, cool: cool.state(now), cfg, parked: !(isNum(sp) && sp > 3), sweep: P.sweepAt((now - sweepFrom) / cfg.sweepMs) };
+                return { theme: cfg.modeThemes === false ? 'hybrid' : V.themeOf(driveMode), gauges: g, cool: cool.state(now), cfg, parked: !(isNum(sp) && sp > 3), sweep: P.sweepAt((now - sweepFrom) / cfg.sweepMs) };
             }
             // the needle check: every time the screen opens, the needles run up and back once (redrawn fast meanwhile)
             let page = 0, drawQueued = false, sweepFrom = 0;

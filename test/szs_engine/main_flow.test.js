@@ -76,7 +76,7 @@ async function start(opts) {
         if (car.gearbox !== null) feed(I.BDS, 'basicDataSet', { valueTemperatureTransmissionOil: car.gearbox });
         if (car.boost !== null) feed(I.FES, 'statusSwitchDriveDynamicSport2', { displayBoostPressure: Math.round(car.boost * 100) });
     }, 50);
-    return { lines, frames, tasu, car, settings, dataDir: ctx.dataDir, last: () => frames[frames.length - 1] || [], stop: () => clearInterval(timer) };
+    return { lines, frames, tasu, car, settings, dataDir: ctx.dataDir, feedOnce: feed, last: () => frames[frames.length - 1] || [], stop: () => clearInterval(timer) };
 }
 
 module.exports = [
@@ -104,6 +104,9 @@ module.exports = [
             r.car.kmh = 50;
             await until(() => r.last().indexOf('53') >= 0 && r.last().indexOf('kW') >= 0, 3000, 'the electric power in the power dial: ' + r.last().join(','));
             assert.ok(r.last().indexOf('27') >= 0, 'the HV temperature tile: ' + r.last().join(','));
+            // the driving mode picks the colours: Sport+ reddish
+            (function () { const fes = 'de.bmw.infotainment.drivingexcitement.FES'; r.feedOnce(fes, 'statusFESVehicleDynamicSwitchHMI', { actualValueModeDrivingExperience: 23 }); })();
+            await until(() => r.lines.some((l) => /driving mode: PHEV_SPORT_PLUS -> sport/.test(l)), 2000, 'the mode logged');
             r.car.kmh = 0;
             r.car.gearbox = 130;
             await until(() => r.last().indexOf('82') >= 0, 2000, 'the gearbox oil once it moved: ' + r.last().join(','));

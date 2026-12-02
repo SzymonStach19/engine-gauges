@@ -24,6 +24,7 @@ module.exports = Object.freeze({
     // (the HV battery's charge and voltage)
     layout: ['boost', 'oil', 'power', 'coolant', 'hvbat'],
     powerUnit: 'kW',            // the power dial in 'kW' or 'KM'
+    modeThemes: true,           // the colours follow the driving mode: Sport reddish, Hybrid as always, Electric bluish
     powerStyle: 'rings',        // the power dial: 'rings' (engine outer, electric inner; chosen), 'white', 'glow' (halves)
     coolBanner: false,          // the turbo cool-down also under the power dial while it waits (the Turbo tile shows it)
     // a gauge the car does not send takes this one's place (the gearbox oil is not sure on the 45e)

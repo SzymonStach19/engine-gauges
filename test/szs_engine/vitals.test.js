@@ -57,4 +57,13 @@ module.exports = [
         assert.strictEqual(V.powerKw(-50, 3000), 0);
         assert.strictEqual(V.powerKw(null, 3000), null);
     }],
+    ['vitals: the driving mode and its colours', () => {
+        assert.strictEqual(V.decodeDriveMode({ actualValueModeDrivingExperience: 18 }), 'PHEV_HYBRID_ECO');
+        assert.strictEqual(V.decodeDriveMode({ actualValueModeDrivingExperience: 'PHEV_SPORT_PLUS' }), 'PHEV_SPORT_PLUS');
+        assert.strictEqual(V.decodeDriveMode(null), null);
+        [15, 16, 23, 28, 1, 2, 3].forEach((n) => assert.strictEqual(V.themeOf(V.decodeDriveMode(n)), 'sport', String(n)));
+        [20, 21].forEach((n) => assert.strictEqual(V.themeOf(V.decodeDriveMode(n)), 'electric', String(n)));
+        [17, 18, 19, 4, 7, 10].forEach((n) => assert.strictEqual(V.themeOf(V.decodeDriveMode(n)), 'hybrid', String(n)));
+        assert.strictEqual(V.themeOf(null), 'hybrid', 'unknown: as always');
+    }],
 ];
