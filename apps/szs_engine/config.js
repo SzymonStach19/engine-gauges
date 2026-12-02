@@ -20,16 +20,30 @@ module.exports = Object.freeze({
     // the cold-oil hint: under gauges.oil.cold the engine is not yet ready for full load
     coldOil: { rpmHint: 4000 },
     // the screen: which gauge sits where (centre = the biggest), and the needle check when the app opens
-    layout: ['iat', 'boost', 'oil', 'coolant', 'gearbox'],
+    // the dials: 3 or 5 of oil, coolant, boost, iat, gearbox, timing, torque, power (engine + electric motor), hvbat
+    // (the HV battery's charge and voltage)
+    layout: ['boost', 'oil', 'power', 'coolant', 'hvbat'],
+    powerUnit: 'kW',            // the power dial in 'kW' or 'KM'
+    powerStyle: 'rings',        // the power dial: 'rings' (engine outer, electric inner; chosen), 'white', 'glow' (halves)
+    coolBanner: false,          // the turbo cool-down also under the power dial while it waits (the Turbo tile shows it)
     // a gauge the car does not send takes this one's place (the gearbox oil is not sure on the 45e)
     fallback: { gearbox: 'timing' },
     // the gearbox oil counts only once it moved this much from its first value (some cars send a fixed number)
     gearboxMoveC: 1,
-    // the bottom row of tiles: [kind, width units] (kinds: ready, cool, power, rpm, soc, hvtemp) and their scales
-    tiles: [['ready', 1], ['cool', 2], ['power', 1], ['hvtemp', 1], ['soc', 1]],
-    tileScale: { powerKw: 210, rpm: 7000, rpmRed: 6500 },         // B58 in the 45e: 210 kW, redline ~6500
+    // the bottom row of tiles: [kind, width units] (kinds: ready, cool, power, rpm, soc, hvtemp, hvv) and their scales
+    // 't:<kind>': a temperature tile (oil, coolant, iat, gearbox, hvtemp)
+    // also: turbo (its heat, OK or the seconds to wait), energy (kWh in the HV battery), avail (the kW the battery can give now: also the orange tick on the power
+    // dial's inner ring), timing (ignition, DME)
+    tiles: [['t:iat', 1], ['t:gearbox', 1], ['t:hvtemp', 1], ['turbo', 1], ['timing', 1]],
+    // the HV battery: usable energy at 100 % [U] (X5 45e: ~24 kWh gross, ~21 usable); the available-power tile's scale
+    battery: { usableKwh: 21, availKw: 100 },
+    // B58 in the 45e: 210 kW, redline ~6500; the electric motor 83 kW (eKw: the right half of the power dial)
+    tileScale: { powerKw: 210, eKw: 85, rpm: 7000, rpmRed: 6500 },
     // the HV battery's temperature: under cold / over warm the electric drive gives less power [U]
     hvTemp: { bar: [-10, 50], cold: 10, warm: 40 },
+    // the HV battery's voltage (battery unit SME): ~350 V nominal on the X5 45e; under load it drops, the more the
+    // colder or older the battery. The tile shows the lowest of this drive beside it
+    hvv: { bar: [300, 400] },
     // engine readiness (the bottom left tile): the oil's warm-up bar runs from warmFrom to gauges.oil.cold (full power)
     warmFrom: 20,
     sweepMs: 1800,
@@ -63,8 +77,12 @@ module.exports = Object.freeze({
     // the car's raw values (BMW scalings): value = raw x factor + offset; invalid = no value
     scaling: {
         temp: { factor: 1, offset: -48, invalid: 255 },              // CDS.statusEngineTemperature (oil and coolant)
-        gearboxTemp: { factor: 1, offset: -48, invalid: 255 },
-        batteryTemp: { factor: 1, offset: -50, invalid: 255 },       // Efficiencytainment2.statusBatteryTemperature [U] (as Eco Quest)       // BasicDataSet.valueTemperatureTransmissionOil [U]
+        gearboxTemp: { factor: 1, offset: -48, invalid: 255 },       // BasicDataSet.valueTemperatureTransmissionOil [U]
+        batteryTemp: { factor: 1, offset: -50, invalid: 255 },       // Efficiencytainment2.statusBatteryTemperature (raw 59 = 9 C on the car)
+        // Efficiencytainment2.statusChargeOfBatteryHybrid: 0..255 = 0..100 % [U]. On the car raw 102..115 while charging
+        // (about 1 every 80 s, which fits ~3.7 kW) with 21 km electric range shown: 0.5 % a step would mean 36 km full,
+        // 1/2.55 means ~47 km (a winter battery at 9 C). Confirm: a full charge should end at raw 255
+        soc: { factor: 100 / 255, offset: 0 },
         boost: { factor: 0.01, offset: 0, invalid: 255 },            // FES sport display, bar [U] (raw logged: 'raw FES boost')
         ambient: { factor: 0.5, offset: -40, invalid: 255 },
     },
@@ -94,6 +112,24 @@ module.exports = Object.freeze({
         gearbox: [
             { ecu: 0x18, did: '6000', bytes: 1, at: 0, factor: 1, offset: -40, min: -40, max: 160 },   // ZF 8HP oil temp (read on a G22)
             { ecu: 0x18, did: 'DA12', bytes: 1, at: 0, factor: 1, offset: -48, min: -40, max: 160 },   // forum report, not confirmed [U]
+        ],
+        // the HV battery's voltage from the battery unit (SME, 0x07), 0.01 V a step: DDB4 confirmed on an X5 45e
+        // (cauliflowermossgrape/idrive7-apps eDrive app), the others as fallbacks
+        hvv: [
+            { ecu: 0x07, did: 'DDB4', bytes: 2, at: 0, factor: 0.01, offset: 0, min: 150, max: 500 },
+            { ecu: 0x07, did: 'DD68', bytes: 2, at: 0, factor: 0.01, offset: 0, min: 150, max: 500 },
+            { ecu: 0x07, did: 'DD66', bytes: 2, at: 0, factor: 0.01, offset: 0, min: 150, max: 500 },
+        ],
+        // the HV battery's current from the battery unit (SME): 4 bytes, signed, 0.01 A, negative = the battery gives
+        // power (as the eDrive app reads it); x the voltage = the electric power (the motor, and the electric
+        // heating / air conditioning on top)
+        hvi: [
+            { ecu: 0x07, did: 'DD69', bytes: 4, at: 0, factor: 0.01, offset: 0, signed: true, min: -800, max: 800 },
+        ],
+        // the battery's current limits (SME): discharge at bytes 2-3, 0.1 A (eDrive's 'limits'); x the voltage = the kW
+        // the battery can give now (less when cold, nearly empty or tired after hard pulls)
+        hvlim: [
+            { ecu: 0x07, did: 'DD7D', bytes: 2, at: 2, factor: 0.1, offset: 0, min: 0, max: 1000 },
         ],
         timing: [
             { obd: '0E', bytes: 1, at: 0, factor: 0.5, offset: -64, min: -64, max: 63.5 },    // OBD PID 0x0E timing advance, cylinder 1

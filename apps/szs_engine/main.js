@@ -33,13 +33,14 @@ mgu.run({
             const cfg = require('./config');
             const S = cfg.scaling;
             const store = V.createStore(cfg.gauges.staleMs);
-            const peak = {};
+            const peak = {}, low = {};
             const put = (k, v, src) => {
                 if (!isNum(v)) return;
                 const now = Date.now();
                 store.put(k, v, src, now);
                 if (k === 'boost' && !engineOn()) return;               // the drive's peak boost: with the engine running only
                 if (!isNum(peak[k]) || v > peak[k]) peak[k] = v;
+                if (!isNum(low[k]) || v < low[k]) low[k] = v;       // the lowest (the HV voltage under load)
             };
             /** The first raw values of each signal go to the log, to check the scalings against on the car. */
             const rawSeen = {};
@@ -50,7 +51,7 @@ mgu.run({
             };
 
             /* ---------- the car's own signals ---------- */
-            let gearboxFirst = null, gearboxMoved = false;
+            let gearboxFirst = null, gearboxMoved = false, socRawMax = -1;
             const extra = {
                 [CDS]: {
                     statusEngineTemperature: guard('temperatures', (v) => {
@@ -60,7 +61,13 @@ mgu.run({
                     }),
                 },
                 [EFF2]: {
-                    statusChargeOfBatteryHybrid: guard('hv charge', (v) => { logRaw('hv charge', v); put('soc', V.decodeSoc(v), 'car'); }),
+                    statusChargeOfBatteryHybrid: guard('hv charge', (v) => {
+                        logRaw('hv charge', v);
+                        // the scale's check: the highest raw value seen (a full charge should reach 255)
+                        const raw = v && typeof v === 'object' ? v.displayChargingConditionHighVoltageStorage : v;
+                        if (isNum(raw) && raw > socRawMax) { socRawMax = raw; if (raw >= 200) log.info('hv charge: highest raw so far ' + raw); }
+                        put('soc', V.decodeSoc(v, S), 'car');
+                    }),
                     statusBatteryTemperature: guard('hv temperature', (v) => { logRaw('hv temperature', v); put('hvtemp', V.decodeHvTemp(v, S), 'car'); }),
                 },
                 [BDS]: {
@@ -124,10 +131,15 @@ mgu.run({
                 const now = Date.now();
                 if (settings.get('dme') === 'off' || !ui.isVisible('MAIN') || now - dmeAt < cfg.dme.pollMs) return;
                 dmeAt = now;
+                const shows = (k) => cfg.layout.indexOf(k) >= 0 || cfg.tiles.some((t) => t[0] === k || t[0] === 't:' + k);
                 const want = ['oil', 'coolant'].filter((k) => missing(k, now));
-                if (cfg.layout.indexOf('iat') >= 0) want.push('iat');            // intake air: the car's signals have none
+                if (shows('iat')) want.push('iat');                                  // intake air: the car's signals have none
+                if (shows('hvv') || shows('power') || shows('hvbat')) want.push('hvv');                // the HV battery's voltage: only the SME has it
+                if (shows('power')) want.push('hvi');                                // ...and its current: the electric power
+                if (shows('avail') || shows('power')) { if (want.indexOf('hvv') < 0) want.push('hvv'); want.push('hvlim'); }   // ...and its discharge limit
+                if (shows('timing')) want.push('timing');
                 if (engineOn() && missing('boost', now)) want.unshift('boost');
-                if (cfg.layout.indexOf('gearbox') >= 0 && missing('gearbox', now)) want.push('gearbox');     // from the gearbox unit
+                if (shows('gearbox') && missing('gearbox', now)) want.push('gearbox');     // from the gearbox unit
                 // a fallback the screen shows now (the gearbox oil not sent): read it too, engine running
                 Object.keys(cfg.fallback).forEach((k) => {
                     const fb = cfg.fallback[k];
@@ -137,7 +149,13 @@ mgu.run({
                 if (!link) {
                     link = new ReadOnlyDiag(ctx.signals, log);
                     link.init().then(guard('dme ready', () => log.info('dme: link ' + (link.error ? 'error ' + link.error : 'ready'))), (e) => log.warn('dme: ' + e));
-                    dme = createDme({ link, DidReader, cfg: cfg.dme, log, onValue: guard('dme value', (k, v) => put(k, v, k === 'gearbox' ? 'egs' : 'dme')) });
+                    dme = createDme({ link, DidReader, cfg: cfg.dme, log, onValue: guard('dme value', (k, v) => {
+                    put(k, v, k === 'gearbox' ? 'egs' : 'dme');
+                    // the electric power: the battery's voltage x its current (read just before in the same round)
+                    if (k === 'hvi') { const hv = store.get('hvv', Date.now()); if (isNum(hv)) put('ekw', -hv * v / 1000, 'dme'); }
+                    // the power the battery can give now: its discharge limit x its voltage
+                    if (k === 'hvlim') { const hv = store.get('hvv', Date.now()); if (isNum(hv)) { const kw = hv * v / 1000; if (kw >= 0 && kw < 300) put('avail', kw, 'dme'); } }
+                }) });
                     return;
                 }
                 if (!link.ready) return;
@@ -148,7 +166,7 @@ mgu.run({
             /* ---------- the centre screen ---------- */
             function model() {
                 const now = Date.now(), g = {};
-                cfg.layout.concat(Object.keys(cfg.fallback).map((k) => cfg.fallback[k]), ['power', 'rpm', 'soc', 'hvtemp']).forEach((k) => { const e = store.entry(k, now); g[k] = { v: e ? e.v : null, src: e ? e.src : null, peak: peak[k] }; });
+                cfg.layout.concat(cfg.tiles.map((t) => t[0].replace(/^t:/, '')), Object.keys(cfg.fallback).map((k) => cfg.fallback[k]), ['oil', 'coolant', 'iat', 'gearbox', 'timing', 'power', 'ekw', 'rpm', 'soc', 'hvtemp', 'hvv', 'avail']).forEach((k) => { const e = store.entry(k, now); g[k] = { v: e ? e.v : null, src: e ? e.src : null, peak: peak[k], low: low[k] }; });
                 const sp = live().speed;
                 return { gauges: g, cool: cool.state(now), cfg, parked: !(isNum(sp) && sp > 3), sweep: P.sweepAt((now - sweepFrom) / cfg.sweepMs) };
             }

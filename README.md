@@ -1,39 +1,39 @@
 # Silnik (`szs_engine`)
 
-Wskaźniki silnika spalinowego na iDrive 7 (MGU), pisane pod X5 xDrive45e (G05, silnik B58). Pięć okrągłych zegarów
-w stylu M: największy w środku, mniejsze obok, najmniejsze na brzegach. Pod nimi rząd kafli (`config.js` → `tiles`):
-- **Gotowość:** przy zimnym oleju ile °C brakuje do pełnej mocy (od 70 °C oleju), po rozgrzaniu „Gotowy”. W PHEV
-  silnik spalinowy często odpala zimny.
-- **Dochładzanie turbo** (szerszy): ile sekund silnik ma jeszcze popracować na wolnych obrotach po mocnej jeździe.
-- **Moc** silnika spalinowego w kW (moment × obroty ÷ 9549) z maksimum jazdy.
-- **Temp. baterii** HV (`Efficiencytainment2.statusBatteryTemperature`, „zimna” / „ciepła”): poniżej 10 °C i powyżej 40 °C silnik
-  elektryczny daje mniej mocy (progi w `config.js` → `hvTemp`, do sprawdzenia). Obroty są na zegarach auta, ale kafel
-  `rpm` można wstawić w `tiles`.
-- **Bateria HV**: naładowanie w %, czyli ile może jeszcze dołożyć silnik elektryczny
-  (`Efficiencytainment2.statusChargeOfBatteryHybrid`, jak w Eco Quest).
+Wskaźniki napędu hybrydowego na iDrive 7 (MGU), pisane pod X5 xDrive45e (G05, silnik B58). Na górze pięć okrągłych
+zegarów w stylu M, w środku największy: **MOC**. Na dole kafle z temperaturami.
 
-Zasada dochładzania: [ZASADY.md](ZASADY.md).
-
-![Po mocnej jeździe](docs/preview-hard.png)
+![W trakcie jazdy](docs/preview-hard.png)
 
 Przy każdym otwarciu ekranu wskazówki robią „check”: wychodzą do końca skali i wracają (`config.js` → `sweepMs`).
 
-![Check wskazówek](docs/preview-sweep.png)
+## Zegary (od lewej, `config.js` → `layout`)
 
-## Zegary
+| Zegar | Skąd wartość |
+|---|---|
+| **Doładowanie**, bar nad ciśnieniem otoczenia | FES `statusSwitchDriveDynamicSport2.displayBoostPressure`; jeśli auto go nie podaje: DME (OBD 0x70 / 0x0B minus ciśnienie otoczenia 0x33) |
+| **Olej silnika**, °C (zimny: „do 4000 obr.”) | CDS `statusEngineTemperature`; zapasowo DME OBD 0x5C |
+| **Moc** (środek), kW albo KM (`powerUnit`): **zewnętrzny pierścień** w kolorach M = silnik spalinowy, **wewnętrzny niebieski** = elektryk, każdy ze swoją białą wskazówką; **szara kreska** na wewnętrznym = limit, ile bateria może teraz oddać. W środku suma (im więcej kW, tym bardziej czerwonawa), pod nią dwie liczby: silnik na szaro, elektryk na niebiesko, pod pierścieniem napis MOC. Przy hamowaniu wewnętrzny świeci na jasnoniebiesko jako **odzysk** | silnik: moment na wale (FES `statusActualValueTorque2`) × obroty ÷ 9549; elektryk: napięcie × prąd baterii HV ze sterownika baterii SME (`DDB4` × `DD69`); limit: prąd rozładowania SME `DD7D` × napięcie. Tylko odczyt, przy otwartym ekranie. Moc baterii to elektryk plus elektryczne grzanie i klimatyzacja |
+| **Płyn chłodzący**, °C | CDS `statusEngineTemperature`; zapasowo DME OBD 0x05 |
+| **Bateria HV**: naładowanie w % (stan naładowania, nie pojemność), obok napięcie HV, pod spodem najniższe napięcie z jazdy albo „zimna / ciepła: mniej mocy” | `Efficiencytainment2.statusChargeOfBatteryHybrid` (surowe 0–255 = 0–100 %; surowe 115 przy 21 km zasięgu na prądzie); napięcie z SME `DDB4` (potwierdzone na X5 45e w aplikacji eDrive z repo kitu) |
 
-| Miejsce | Zegar | Skąd wartość |
-|---|---|---|
-| środek (największy) | Olej silnika, °C | CDS `statusEngineTemperature`; zapasowo DME OBD 0x5C |
-| obok | Doładowanie, bar nad ciśnieniem otoczenia | FES `statusSwitchDriveDynamicSport2.displayBoostPressure`; jeśli auto go nie podaje: DME (OBD 0x70 / 0x0B minus ciśnienie otoczenia 0x33) |
-| obok | Płyn chłodzący, °C | CDS `statusEngineTemperature`; zapasowo DME OBD 0x05 |
-| brzeg | Powietrze w dolocie, °C | tylko DME (OBD 0x0F), bo auto tego nie wysyła |
-| brzeg | Olej w skrzyni (ZF 8HP), °C | `BasicDataSet.valueTemperatureTransmissionOil`, pokazywany dopiero, gdy wartość się zmienia (niektóre auta wysyłają stałą liczbę); jeśli auto go nie poda: sterownik skrzyni EGS (0x18, identyfikator `6000`, potwierdzony na G22 z ZF 8HP; dopisek `EGS`). Gdy i EGS nie odpowie, w tym miejscu jest **kąt zapłonu** z DME (OBD 0x0E, stopnie przed GMP; poniżej 0° napis „zapłon cofnięty”, czyli DME cofa zapłon przez spalanie stukowe) |
+Boczne zegary mają ten sam rozmiar, a odstęp między każdymi dwoma pierścieniami jest taki sam (`pages.js` →
+`LAYOUTS`). Strefy (zimny, gorący, czerwone pole) i zakresy skal: `config.js` → `gauges`.
 
-Olej jest w środku, bo w hybrydzie silnik często pracuje na zimnym oleju, a to dla B58 największe ryzyko przy ostrej
-jeździe. Co gdzie stoi, ustawiasz w `config.js` → `layout` (kolejność od lewej, trzeci = środek), zastępstwa w `fallback`. Strefy (zimny, gorący,
-czerwone pole) i zakresy skal: `config.js` → `gauges`. Pod każdym zegarem: co znaczy wartość (np. „zimny, do 4000
-obr.”) albo maksimum z tej jazdy, i dopisek `DME`, gdy wartość przyszła ze sterownika silnika.
+## Kafle (`config.js` → `tiles`)
+
+**Dolot** (DME OBD 0x0F) · **Skrzynia** (`BasicDataSet.valueTemperatureTransmissionOil`, pokazywana dopiero, gdy wartość się
+zmienia; na aucie działa) · **Temp. baterii** HV (`Efficiencytainment2.statusBatteryTemperature`; poniżej 10 °C i powyżej
+40 °C elektryk daje mniej mocy, `config.js` → `hvTemp`) · **Turbo**: „OK” albo sekundy do odczekania przed wyłączeniem, w rogu ciepło turbo w %, pasek = ciepło (model z ZASADY.md) · **Zapłon**: wyprzedzenie z DME (OBD 0x0E), poniżej 0° „cofnięty” (spalanie stukowe). Każdy kafel:
+liczba, w rogu zakres normy (poza normą: stan w kolorze, np. „gorący”) i pasek z segmentów w kolorach M. Do wstawienia też: `energy` (kWh w baterii), `avail` (limit mocy baterii jako kafel),
+`rpm`, `soc`, `hvv`.
+
+## Dochładzanie turbo
+
+Kafel **Turbo** pokazuje „OK” albo, po mocnej jeździe, pomarańczowe sekundy do odczekania przed wyłączeniem (pasek = ciepło
+turbo). Ten sam komunikat może też stać pod zegarem mocy (`config.js` → `coolBanner`). Zasada: [ZASADY.md](ZASADY.md).
+
+![Postój po mocnej jeździe](docs/preview-stop.png)
 
 ## Sterownik silnika (DME): tylko odczyt
 

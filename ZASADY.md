@@ -24,7 +24,7 @@ kilometry przejechać spokojnie. Aplikacja liczy, ile takiej chwili jeszcze trze
   wyłączyć”: co najmniej tyle, ile zostało z tej minuty (licznik też spada o 1 na sekundę). Gdy silnik spalinowy sam
   zgaśnie, ta minuta przestaje obowiązywać, bo i tak nie da się go zostawić na wolnych obrotach.
 - Poniżej **10 s** (`showFromSec`) aplikacja pisze „Możesz wyłączyć silnik”.
-- Gdy trzeba czekać, w pasku na dole są duże sekundy, a na górze ekranu znaczek `TURBO N s`.
+- Gdy trzeba czekać, kafel „Turbo” pokazuje pomarańczowe sekundy zamiast „OK”.
 
 Przykłady (domyślne liczby): 2 min pełnego gazu → 120 s; 30 s pełnego gazu → ok. 105 s; 8 s wyprzedzania → 60 s
 (minuta po mocnym gazie); to samo wyprzedzanie i potem 70 s spokojnie → 0 s; godzina jazdy miejskiej → 0 s.
@@ -38,8 +38,7 @@ po wolniejszej stawce dla zgaszonego silnika, czyli ostrożnie. Godzinna przerwa
 Wszystkie liczby są w `apps/szs_engine/config.js` → `cooldown` i można je zmieniać. Testy zasady:
 `test/szs_engine/cooldown.test.js`.
 
-# Gotowość silnika
+# Zimny olej
 
-Lewa dolna karta patrzy tylko na olej silnika: poniżej 70 °C (`config.js` → `gauges.oil.cold`) pisze
-„Rozgrzewanie” i ile stopni jeszcze brakuje (pasek idzie od 20 °C, `warmFrom`), od 70 °C „Pełna moc dostępna” i
-maksima tej jazdy. Do rozgrzania nie przekraczaj ok. 4000 obr./min i nie wciskaj gazu do końca.
+Zegar oleju poniżej 70 °C (`config.js` → `gauges.oil.cold`) świeci na niebiesko i pisze „zimny, do 4000 obr.”. Do
+rozgrzania nie przekraczaj ok. 4000 obr./min i nie wciskaj gazu do końca.

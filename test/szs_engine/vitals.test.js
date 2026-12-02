@@ -45,9 +45,11 @@ module.exports = [
         assert.strictEqual(V.readiness(-30, cfg).f, 0);
     }],
     ['vitals: HV charge and engine power', () => {
-        assert.strictEqual(V.decodeSoc({ displayChargingConditionHighVoltageStorage: 42 }), 42);
-        assert.strictEqual(V.decodeSoc({ list: [{ displayChargingConditionHighVoltageStorage: 7 }] }), 7);
-        assert.strictEqual(V.decodeSoc({ displayChargingConditionHighVoltageStorage: 255 }), null);
+        // the car's raw 0..255 (raw 115 with 21 km electric range shown)
+        assert.ok(Math.abs(V.decodeSoc({ displayChargingConditionHighVoltageStorage: 115 }, S) - 45.1) < 0.1);
+        assert.strictEqual(V.decodeSoc({ displayChargingConditionHighVoltageStorage: 255 }, S), 100);
+        assert.strictEqual(V.decodeSoc({ list: [{ displayChargingConditionHighVoltageStorage: 0 }] }, S), 0);
+        assert.strictEqual(V.decodeSoc({ displayChargingConditionHighVoltageStorage: 300 }, S), null);
         assert.strictEqual(V.decodeSoc(null), null);
         assert.strictEqual(V.decodeHvTemp({ actualValueTemperatureHighVoltageStorage: 75 }, S), 25);
         assert.strictEqual(V.decodeHvTemp({ actualValueTemperatureHighVoltageStorage: 255 }, S), null);

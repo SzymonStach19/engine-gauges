@@ -6,8 +6,8 @@
  *   decodeTemps(v, S)         CDS.statusEngineTemperature -> { coolant, oil } (deg C, null each when not sent)
  *   decodeBoost(v, S, psi)    FES.statusSwitchDriveDynamicSport2 -> bar over the outside air, or null
  *                             (psi: the car is set to psi, the sport display then sends 0.1 psi steps [U])
- *   decodeSoc(v)              Efficiencytainment2.statusChargeOfBatteryHybrid -> HV charge 0..100 %, or null (field name as
- *                             Eco Quest reads it on the same car)
+ *   decodeSoc(v, S)           Efficiencytainment2.statusChargeOfBatteryHybrid -> HV charge 0..100 %, or null; the raw value
+ *                             is 0..255 (S.soc: raw x 100 / 255; on the car raw 115 with 21 km electric range)
  *   decodeHvTemp(v, S)        Efficiencytainment2.statusBatteryTemperature -> deg C, or null
  *   powerKw(torque, rpm)      the engine's power from crankshaft torque (Nm) and rpm, kW (never negative), or null
  *   createStore(staleMs)      the latest value of each gauge with its time and source: put(k, v, src, now) / get(k, now)
@@ -39,7 +39,7 @@ function decodeBoost(v, S, psi) {
     return bar > -1.05 && bar < 4 ? bar : null;
 }
 
-function decodeSoc(v) {
+function decodeSoc(v, S) {
     let x = v;
     if (v && typeof v === 'object') {
         x = v.displayChargingConditionHighVoltageStorage;
@@ -48,7 +48,9 @@ function decodeSoc(v) {
             x = k ? v[k][0].displayChargingConditionHighVoltageStorage : undefined;
         }
     }
-    return isNum(x) && x >= 0 && x <= 100 ? x : null;
+    if (!isNum(x) || x < 0 || x > 255) return null;
+    const pct = S && S.soc ? x * S.soc.factor + (S.soc.offset || 0) : x;
+    return clamp(pct, 0, 100);
 }
 
 function decodeHvTemp(v, S) {

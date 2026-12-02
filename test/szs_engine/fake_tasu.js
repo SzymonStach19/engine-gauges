@@ -14,6 +14,15 @@ function createFakeTasu(dme) {
             if (sid === 0x22 && d[0] === 0x60 && d[1] === 0x00 && dme.egs !== undefined) return [0x62, 0x60, 0x00, dme.egs + 40];
             return [0x7F, sid, 0x31];
         }
+        if (req.targetAddress === 0x07) {         // the battery unit: 22 DDB4 the pack voltage, 0.01 V
+            if (sid === 0x22 && d[0] === 0xDD && d[1] === 0xB4 && dme.hvv !== undefined) { const c = Math.round(dme.hvv * 100); return [0x62, 0xDD, 0xB4, c >> 8, c & 0xFF]; }
+            if (sid === 0x22 && d[0] === 0xDD && d[1] === 0x7D && dme.hvlim !== undefined) { const c = Math.round(dme.hvlim * 10); return [0x62, 0xDD, 0x7D, 0, 0, c >> 8, c & 0xFF]; }
+            if (sid === 0x22 && d[0] === 0xDD && d[1] === 0x69 && dme.hvi !== undefined) {      // the current, 0.01 A, signed 4 bytes
+                let c = Math.round(dme.hvi * 100); if (c < 0) c += 0x100000000;
+                return [0x62, 0xDD, 0x69, (c >>> 24) & 0xFF, (c >>> 16) & 0xFF, (c >>> 8) & 0xFF, c & 0xFF];
+            }
+            return [0x7F, sid, 0x31];
+        }
         if (req.targetAddress !== 0x12) return null;
         if (sid === 0x22 && d[0] === 0xF4 && d[1] === 0x70) { const k = Math.round(dme.kpa * 32); return [0x62, 0xF4, 0x70, 0x0F, 0, 0, k >> 8, k & 0xFF]; }
         if (sid === 0x22 && d[0] === 0xF4 && d[1] === 0x23) return [0x62, 0xF4, 0x23, (dme.rail * 10) >> 8, (dme.rail * 10) & 0xFF];
