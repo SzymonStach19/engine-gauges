@@ -13,7 +13,10 @@
  *   decodeDriveMode(v)        FES.statusFESVehicleDynamicSwitchHMI -> the mode's name (PHEV_SPORT_PLUS, PHEV_HYBRID_ECO, ...)
  *                             or null (wire numbers as Eco Quest reads them; PHEV_HYBRID_ECO seen on the car)
  *   themeOf(name)             -> 'sport' | 'electric' | 'hybrid': the screen's colours for a driving mode
- *   createStore(staleMs)      the latest value of each gauge with its time and source: put(k, v, src, now) / get(k, now)
+ *   createStore(staleMs, carStaleMs)  the latest value of each gauge with its time and source: put(k, v, src, now) /
+ *                             get(k, now). A value from the car's own signals keeps for carStaleMs (they are sent only
+ *                             when they change: a steady charge or oil temperature is not sent again), one read from a
+ *                             control unit (polled) for staleMs
  *   readiness(oil, cfg)       { f: 0..1 of the oil's warm-up to full power, ready, left: deg C still missing } or null
  *   gauge(kind, v, cfg)       { f: 0..1 along the bar, level: 'cold'|'ok'|'high'|'hot'|'crit'|'none', text }
  */
@@ -85,14 +88,15 @@ function themeOf(name) {
     return 'hybrid';
 }
 
-function createStore(staleMs) {
+function createStore(staleMs, carStaleMs) {
     const vals = {};
+    const fresh = (e, now) => e && now >= e.at && now - e.at <= (e.src === 'car' && carStaleMs ? carStaleMs : staleMs);
     return {
         put(k, v, src, now) { if (isNum(v)) vals[k] = { v, src, at: now }; },
         /** the value while fresh, else null */
-        get(k, now) { const e = vals[k]; return e && now - e.at <= staleMs && now >= e.at ? e.v : null; },
+        get(k, now) { const e = vals[k]; return fresh(e, now) ? e.v : null; },
         /** the entry while fresh: { v, src, at } */
-        entry(k, now) { const e = vals[k]; return e && now - e.at <= staleMs && now >= e.at ? e : null; },
+        entry(k, now) { const e = vals[k]; return fresh(e, now) ? e : null; },
         /** when the value from src last came (0: never) */
         lastFrom(k, src) { const e = vals[k]; return e && e.src === src ? e.at : 0; },
     };

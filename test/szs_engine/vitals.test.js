@@ -23,6 +23,12 @@ module.exports = [
         assert.strictEqual(st.get('boost', 0), null);
         assert.strictEqual(st.lastFrom('oil', 'car'), 0 + 0); assert.strictEqual(st.lastFrom('oil', 'dme'), 0);
         assert.strictEqual(st.entry('oil', 10).src, 'car');
+        // the car's own signals keep longer (they come only on a change), a control unit's reads expire
+        const st2 = V.createStore(1000, 600000);
+        st2.put('soc', 45, 'car', 0); st2.put('iat', 20, 'dme', 0);
+        assert.strictEqual(st2.get('soc', 300000), 45, 'a steady charge is not sent again: still shown');
+        assert.strictEqual(st2.get('iat', 300000), null);
+        assert.strictEqual(st2.get('soc', 700000), null);
     }],
     ['vitals: what each gauge says', () => {
         assert.strictEqual(V.gauge('oil', 50, cfg).level, 'cold');

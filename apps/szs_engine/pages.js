@@ -167,8 +167,12 @@ function powerDial(cv, cx, cy, r, gs, cfg, sweep, font, m) {
     const T = cfg.tileScale, e = gs.power, el = gs.ekw;
     const v = sweep === null && e && isNum(e.v) ? Math.max(0, e.v) : null, ev = sweep === null && el && isNum(el.v) ? el.v : null;
     const regen = ev !== null && ev < -1;
-    const fE = sweep !== null ? sweep : v === null ? null : clamp(v / T.powerKw, 0, 1);
-    const fM = sweep !== null ? sweep : ev === null ? null : clamp(Math.abs(ev) / T.eKw, 0, 1);
+    // the needle check: both rings start together, the electric motor's reaches the end sooner (at 30 % of the check,
+    // as an electric motor gives its torque at once) and waits there; both come back together in the second half
+    const ph = m && isNum(m.sweepPhase) ? m.sweepPhase : null, smooth = (q) => { q = clamp(q, 0, 1); return q * q * (3 - 2 * q); };
+    const up = (p, top) => (p < top ? smooth(p / top) : p < 0.5 ? 1 : smooth((1 - p) / 0.5));
+    const fE = sweep !== null ? (ph === null ? sweep : up(ph, 0.5)) : v === null ? null : clamp(v / T.powerKw, 0, 1);
+    const fM = sweep !== null ? (ph === null ? sweep : up(ph, 0.3)) : ev === null ? null : clamp(Math.abs(ev) / T.eKw, 0, 1);
     const outer = Math.round(r * 0.15), r2 = r - outer - Math.round(r * 0.06), inner = Math.round(r * 0.11);
     // one ring of segments from -135 to +135 degrees, lit up to f; colour(i, n) for a lit segment
     function ring(rOut, w, f, colour) {
@@ -446,9 +450,10 @@ const TILES = {
     /** the ignition timing (DME): under config.gauges.timing.low the DME is pulling it (knock) */
     timing(cv, x, y, w, h, m, font) {
         const e = (m.gauges || {}).timing, v = e && isNum(e.v) ? e.v : null, g = m.cfg.gauges.timing, pulled = v !== null && v < g.low;
-        tile(cv, x, y, w, h, 'Zapłon', pulled ? '' : 'norma > ' + g.low + '°');
+        tile(cv, x, y, w, h, 'Zapłon', pulled ? '' : 'norma ' + g.normal[0] + '–' + g.normal[1] + '°');
         if (pulled) text(cv, 'cofnięty', x + w - 18, y + 28, 15, C.warn, 'right', 'label');
-        figure(cv, v === null ? '--' : (v < -0.25 ? '-' : '') + dec(Math.abs(v)), '°', x + 18, y + TILE_V, 44, v === null ? C.faint : pulled ? C.warn : C.text, font);
+        if (e && e.off) text(cv, 'silnik wył.', x + 18, y + TILE_V - 4, 26, C.faint, 'left', 'bold');   // driving electric
+        else figure(cv, v === null ? '--' : (v < -0.25 ? '-' : '') + dec(Math.abs(v)), '°', x + 18, y + TILE_V, 44, v === null ? C.faint : pulled ? C.warn : C.text, font);
         bar(cv, x, y, w, h, v === null ? 0 : (v - g.bar[0]) / (g.bar[1] - g.bar[0]));
     },
     /** the HV battery's temperature: cold or warm, the electric drive gives less */

@@ -110,6 +110,9 @@ module.exports = [
             r.car.kmh = 0;
             r.car.gearbox = 130;
             await until(() => r.last().indexOf('82') >= 0, 2000, 'the gearbox oil once it moved: ' + r.last().join(','));
+            // driving electric (the combustion engine off): the ignition timing tile says so instead of a number
+            r.car.rpm = 0;
+            await until(() => r.last().indexOf('silnik wył.') >= 0, 2000, 'the timing tile with the engine off: ' + r.last().join(','));
             r.car.rpm = 5000; r.car.torque = 440; r.car.boost = 1.15;
             await until(() => r.lines.some((l) => /cooldown: load, [1-9]\d* s/.test(l)), 6000, 'the cool-down: ' + r.lines.filter((l) => /cooldown/.test(l)).join('; '));
             await until(() => r.last().indexOf('TURBO') >= 0 && r.last().indexOf('poczekaj') >= 0, 2000, 'the wait in the Turbo tile: ' + r.last().join(','));

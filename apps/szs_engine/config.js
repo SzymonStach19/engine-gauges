@@ -13,9 +13,13 @@ module.exports = Object.freeze({
         iat: { bar: [-20, 80], cold: 0, hot: 55, crit: 70 },           // intake air after the charge air cooler [U]
         gearbox: { bar: [20, 140], cold: 50, hot: 115, crit: 125 },     // ZF 8HP oil, ~80-100 C normal [U]
         hpfp: { bar: [0, 350], high: 300 },                             // fuel rail (direct injection), bar; B58 up to ~350 [U]
-        timing: { bar: [-10, 40], low: 0 },                             // ignition advance, deg before TDC; under low: retarded (knock) [U]
+        // ignition advance, deg before TDC: a running engine ~5..40; under low the DME is pulling it (knock) [U]
+        timing: { bar: [-10, 40], low: 0, normal: [5, 40] },
         segments: 16,
-        staleMs: 5000,          // a value older than this shows as "--"
+        staleMs: 5000,          // a value read from a control unit (DME, SME) older than this shows as "--"
+        // a value from the car's own signals keeps this long: they come only when they change (a steady charge, oil
+        // temperature or boost is not sent again; with 5 s the HV charge showed "--" on the car)
+        carStaleMs: 1800000,
     },
     // the cold-oil hint: under gauges.oil.cold the engine is not yet ready for full load
     coldOil: { rpmHint: 4000 },
@@ -47,7 +51,7 @@ module.exports = Object.freeze({
     hvv: { bar: [300, 400] },
     // engine readiness (the bottom left tile): the oil's warm-up bar runs from warmFrom to gauges.oil.cold (full power)
     warmFrom: 20,
-    sweepMs: 1800,
+    sweepMs: 1800,              // the needle check (the power dial: both rings together, the electric one faster up)
 
     // the turbo cool-down (cooldown.js; the rule in ZASADY.md). The turbo's heat is a number 0..1:
     //   load = max(boost / boostFull, torque / torqueFull), 0..1, while the engine runs
@@ -151,6 +155,8 @@ module.exports = Object.freeze({
         ],
     },
 
-    redrawMs: 500,              // the screen again this often while open
+    redrawMs: 500,              // the screen again this often while open and nothing moves
+    animMs: 70,                 // ...and this often while a needle still moves towards its value
+    easeMs: 220,                // how fast a needle follows its value (time constant): smooth instead of jumping
     statsLogMs: 300000,         // a status line in the log this often
 });
