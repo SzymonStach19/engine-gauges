@@ -167,12 +167,13 @@ function powerDial(cv, cx, cy, r, gs, cfg, sweep, font, m) {
     const T = cfg.tileScale, e = gs.power, el = gs.ekw;
     const v = sweep === null && e && isNum(e.v) ? Math.max(0, e.v) : null, ev = sweep === null && el && isNum(el.v) ? el.v : null;
     const regen = ev !== null && ev < -1;
-    // the needle check: both rings start together, the electric motor's reaches the end sooner (at 30 % of the check,
-    // as an electric motor gives its torque at once) and waits there; both come back together in the second half
+    // the needle check, each ring on its own timing (fractions of sweepMs): both start together; the electric motor's is
+    // up first (as an electric motor gives its torque at once), waits, and comes back first; the engine's goes up
+    // slower and comes back later
     const ph = m && isNum(m.sweepPhase) ? m.sweepPhase : null, smooth = (q) => { q = clamp(q, 0, 1); return q * q * (3 - 2 * q); };
-    const up = (p, top) => (p < top ? smooth(p / top) : p < 0.5 ? 1 : smooth((1 - p) / 0.5));
-    const fE = sweep !== null ? (ph === null ? sweep : up(ph, 0.5)) : v === null ? null : clamp(v / T.powerKw, 0, 1);
-    const fM = sweep !== null ? (ph === null ? sweep : up(ph, 0.3)) : ev === null ? null : clamp(Math.abs(ev) / T.eKw, 0, 1);
+    const run = (p, top, down, end) => (p < top ? smooth(p / top) : p < down ? 1 : smooth((end - p) / (end - down)));
+    const fE = sweep !== null ? (ph === null ? sweep : run(ph, 0.5, 0.55, 1)) : v === null ? null : clamp(v / T.powerKw, 0, 1);
+    const fM = sweep !== null ? (ph === null ? sweep : run(ph, 0.35, 0.45, 0.85)) : ev === null ? null : clamp(Math.abs(ev) / T.eKw, 0, 1);
     const outer = Math.round(r * 0.15), r2 = r - outer - Math.round(r * 0.06), inner = Math.round(r * 0.11);
     // one ring of segments from -135 to +135 degrees, lit up to f; colour(i, n) for a lit segment
     function ring(rOut, w, f, colour) {

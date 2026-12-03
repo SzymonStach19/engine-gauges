@@ -51,7 +51,7 @@ module.exports = Object.freeze({
     hvv: { bar: [300, 400] },
     // engine readiness (the bottom left tile): the oil's warm-up bar runs from warmFrom to gauges.oil.cold (full power)
     warmFrom: 20,
-    sweepMs: 1800,              // the needle check (the power dial: both rings together, the electric one faster up)
+    sweepMs: 2400,              // the needle check (the power dial: the electric ring up first and back first, the engine's later)
 
     // the turbo cool-down (cooldown.js; the rule in ZASADY.md). The turbo's heat is a number 0..1:
     //   load = max(boost / boostFull, torque / torqueFull), 0..1, while the engine runs
