@@ -2,7 +2,7 @@
   "id": "szs_engine",
   "title": "Silnik",
   "description": "Najważniejsze wskaźniki silnika spalinowego X5 xDrive45e (B58): temperatura oleju i płynu chłodzącego, doładowanie turbo i podpowiedź, ile sekund silnik ma jeszcze popracować przed wyłączeniem po mocnej jeździe. Tylko odczyt",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "mguAppStartType": "autostart",
   "vendor": "custom",
   "loggingId": "OAEG",
