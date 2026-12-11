@@ -1,5 +1,5 @@
 'use strict';
-// The Store icon (140 x 140): a small M sport dial with the needle in the red, on a transparent background.
+// The Store icon (140 x 140): a sport dial on a dark rounded tile, the scale in the M colours, the needle near the red.
 // node tools/make_icon.js apps/szs_engine/icon.png
 const fs = require('fs'), path = require('path');
 const R = path.join(__dirname, '..');
@@ -10,11 +10,21 @@ Module._resolveFilename = function (req, parent) {
 };
 const { Canvas } = require(path.join(R, 'kit', 'runtime', 'canvas'));
 const P = require(path.join(R, 'apps', 'szs_engine', 'pages'));
-const cv = new Canvas(140, 140), cx = 70, cy = 68, r = 54, n = 18, step = 270 / n;
-for (let i = 0; i < n; i++) { const a = -135 + i * step; cv.arc(cx, cy, r - 14, r, a + 2, a + step - 2, i < 14 ? P.mAt(i / (n - 1)) : '#3a3a3e'); }
-cv.arc(cx, cy, r + 3, r + 7, 75, 135, '#e7222e');
-const a = 60 * Math.PI / 180;
-cv.line(cx, cy, cx + Math.sin(a) * (r - 4), cy - Math.cos(a) * (r - 4), 6, '#ffffff');
-cv.circle(cx, cy, 9, '#ffffff');
-['#81c4ff', '#2c5fa8', '#e7222e'].forEach((c, i) => { const x0 = 50 + i * 14; cv.quad([[x0 + 7, 118], [x0 + 15, 118], [x0 + 8, 136], [x0, 136]], c); });
+const cv = new Canvas(140, 140), cx = 70, cy = 74, r = 50;
+// a dark rounded tile with a soft lift at the top
+cv.roundRect(4, 4, 132, 132, 30, '#0d0d0f');
+cv.card(4, 4, 132, 132, 30, ['#202024', '#0b0b0d']);
+// the scale: one smooth ring in the M colours, the track after the needle, a red rim over the hot end
+const A0 = -135, A1 = 135, AN = 62;
+cv.arc(cx, cy, r - 11, r, A0, A1, '#2a2a2e', { round: true });
+cv.arc(cx, cy, r - 11, r, A0, AN, '#81c4ff', { round: true, ramp: ['#81c4ff', '#3f7fc8', '#2c5fa8', '#b03a5a', '#e7222e'], rampFrom: A0, rampTo: A1 });
+cv.arc(cx, cy, r + 4, r + 7, 85, A1, '#e7222e', { round: true });
+// ticks inside the ring
+for (let d = A0; d <= A1 + 0.1; d += 27) { const t = d * Math.PI / 180; cv.line(cx + Math.sin(t) * (r - 18), cy - Math.cos(t) * (r - 18), cx + Math.sin(t) * (r - 23), cy - Math.cos(t) * (r - 23), 2, '#6a6a70'); }
+// the needle: white, a red tip, the hub
+const a = AN * Math.PI / 180, s = Math.sin(a), c = Math.cos(a);
+cv.line(cx - s * 8, cy + c * 8, cx + s * (r - 6), cy - c * (r - 6), 5, '#ffffff');
+cv.line(cx + s * (r - 20), cy - c * (r - 20), cx + s * (r - 6), cy - c * (r - 6), 5, '#e7222e');
+cv.circle(cx, cy, 9, '#f2f2f2');
+cv.circle(cx, cy, 4, '#0d0d0f');
 fs.writeFileSync(process.argv[2], cv.png());
