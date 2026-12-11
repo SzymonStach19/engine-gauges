@@ -63,6 +63,17 @@ module.exports = [
         assert.strictEqual(V.powerKw(-50, 3000), 0);
         assert.strictEqual(V.powerKw(null, 3000), null);
     }],
+    ['vitals: the trip computer (consumption, km)', () => {
+        assert.ok(Math.abs(V.decodeTripAvg({ consumptionAverage1BC1: 87, statusUnitOfMeasurementConsumptionBC: 1 }) - 8.7) < 1e-9);
+        assert.ok(Math.abs(V.decodeTripAvg({ consumptionAverage1BC1: 87 }) - 8.7) < 1e-9, 'no unit: l/100 km');
+        assert.ok(Math.abs(V.decodeTripAvg({ consumptionAverage1BC1: 200, statusUnitOfMeasurementConsumptionBC: 'VERBRAUCH_IN_KM_S_L' }) - 5) < 1e-9);
+        assert.strictEqual(V.decodeTripAvg({ consumptionAverage1BC1: 65535 }), null);
+        assert.strictEqual(V.decodeTripAvg({ consumptionAverage1BC1: 0 }), null);
+        assert.strictEqual(V.decodeTripAvg({ consumptionAverage1BC1: 87, statusUnitOfMeasurementConsumptionBC: 9 }), null, 'unknown unit');
+        assert.strictEqual(V.decodeTripAvg(null), null);
+        assert.strictEqual(V.decodeTripKm({ wayPassed: 43 }), 43);
+        assert.strictEqual(V.decodeTripKm({ wayPassed: 65535 }), null);
+    }],
     ['vitals: the driving mode and its colours', () => {
         assert.strictEqual(V.decodeDriveMode({ actualValueModeDrivingExperience: 18 }), 'PHEV_HYBRID_ECO');
         assert.strictEqual(V.decodeDriveMode({ actualValueModeDrivingExperience: 'PHEV_SPORT_PLUS' }), 'PHEV_SPORT_PLUS');

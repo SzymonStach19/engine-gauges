@@ -34,9 +34,12 @@ Boczne zegary mają ten sam rozmiar, a odstęp między każdymi dwoma pierścien
 
 **Dolot** (DME OBD 0x0F) · **Skrzynia** (`BasicDataSet.valueTemperatureTransmissionOil`, pokazywana dopiero, gdy wartość się
 zmienia; na aucie działa) · **Temp. baterii** HV (`Efficiencytainment2.statusBatteryTemperature`; poniżej 10 °C i powyżej
-40 °C elektryk daje mniej mocy, `config.js` → `hvTemp`) · **Turbo**: „OK” albo sekundy do odczekania przed wyłączeniem, w rogu ciepło turbo w %, pasek = ciepło (model z ZASADY.md) · **Zapłon**: wyprzedzenie z DME (OBD 0x0E), poniżej 0° „cofnięty” (spalanie stukowe). Każdy kafel:
+40 °C elektryk daje mniej mocy, `config.js` → `hvTemp`) · **Turbo**: „OK” albo sekundy do odczekania przed wyłączeniem, w rogu ciepło turbo w %, pasek = ciepło (model z ZASADY.md) · **Spalanie**: średnie spalanie z komputera pokładowego od startu w l/100 km (`KombiIF.statusBordcomputerAverage`,
+pole `consumptionAverage1BC1`; w hybrydzie liczy też kilometry na prądzie), w rogu kilometry trasy (`statusBordcomputerTravelData`),
+pasek do 15 l/100 km. Każdy kafel:
 liczba, w rogu zakres normy (poza normą: stan w kolorze, np. „gorący”) i pasek z segmentów w kolorach M. Do wstawienia też: `energy` (kWh w baterii), `avail` (limit mocy baterii jako kafel),
-`rpm`, `soc`, `hvv`.
+`rpm`, `soc`, `hvv`, `timing` (**Zapłon**: wyprzedzenie z DME, OBD 0x0E, poniżej 0° „cofnięty”, czyli spalanie stukowe; był na
+miejscu Spalania do 0.1.5).
 
 ## Dochładzanie turbo
 
