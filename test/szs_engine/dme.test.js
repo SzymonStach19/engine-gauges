@@ -38,4 +38,17 @@ module.exports = [
         }
         assert.strictEqual(fake.sent.length, 0);
     }],
+    ['dme: a lost reply or two do not give a value up; three in a row do', async () => {
+        let answer = 350;
+        const seen = [], rd = class { constructor() { this.raws = {}; } key() { return 'x'; } static label() { return 'x'; } value() { return Promise.resolve(answer); } };
+        const dme = createDme({ link: {}, DidReader: rd, cfg: cfg.dme, log, onValue: (k, v) => seen.push(v) });
+        const T = 1e6, ask = async (v, n) => { answer = v; await dme.round(['hvv'], T + n); return !!dme.status().failed.hvv; };
+        assert.strictEqual(await ask(350, 0), false);
+        assert.strictEqual(await ask(null, 300), false); assert.strictEqual(await ask(null, 600), false);
+        assert.strictEqual(await ask(351, 900), false); assert.deepStrictEqual(seen, [350, 351]);
+        await ask(null, 1200); await ask(null, 1500);
+        assert.strictEqual(await ask(null, 1800), true, 'the third in a row');
+        await ask(352, 2100); assert.deepStrictEqual(seen, [350, 351], 'left alone for 30 s');
+        assert.strictEqual(await ask(352, 1800 + 30001), false); assert.deepStrictEqual(seen, [350, 351, 352]);
+    }],
 ];

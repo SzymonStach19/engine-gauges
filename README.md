@@ -1,74 +1,95 @@
-# Silnik (`szs_engine`)
+# Engine (`szs_engine`)
 
-Wskaźniki napędu hybrydowego na iDrive 7 (MGU), pisane pod X5 xDrive45e (G05, silnik B58). Na górze pięć okrągłych
-zegarów w stylu M, w środku największy: **MOC**. Na dole kafle z temperaturami.
+Live gauges of a hybrid drive for iDrive 7 (MGU), made for the BMW X5 xDrive45e (G05, B58 engine). Five round dials in
+BMW M style with the biggest, **POWER**, in the middle, and a row of tiles below. Read only: it never changes anything in
+the car.
 
-![W trakcie jazdy](docs/preview-hard.png)
+![While driving](docs/preview-hard.png)
 
-Przy każdym otwarciu ekranu wskazówki robią „check”: wychodzą do końca skali i wracają (`config.js` → `sweepMs`).
+Every time the screen opens, the needles run to the end of their scales and back (`config.js` → `sweepMs`).
 
-## Kolory według trybu jazdy
+## Colours by driving mode
 
-Ekran zmienia kolory razem z przełącznikiem trybu jazdy (FES `statusFESVehicleDynamicSwitchHMI`, na aucie działa): **Sport**
-(wszystkie warianty, też Boost) czerwonawe tło i pierścienie, **Hybrid** (i Comfort, Eco Pro, Adaptive) jak zawsze,
-**Electric** niebieskawe. Ostrzeżenia zostają w swoich kolorach. Wyłączenie: `config.js` → `modeThemes: false`.
+The screen changes its colours with the driving mode switch: **Sport** (with Boost) reddish, **Hybrid** (also Comfort, Eco
+Pro, Adaptive) as always, **Electric** bluish. Warnings keep their own colours. To turn it off: `config.js` →
+`modeThemes: false`.
 
 | Sport | Hybrid | Electric |
 |---|---|---|
 | ![Sport](docs/theme-sport.png) | ![Hybrid](docs/theme-hybrid.png) | ![Electric](docs/theme-electric.png) |
 
-## Zegary (od lewej, `config.js` → `layout`)
+## Dials (from the left, `config.js` → `layout`)
 
-| Zegar | Skąd wartość |
-|---|---|
-| **Doładowanie**, bar nad ciśnieniem otoczenia | FES `statusSwitchDriveDynamicSport2.displayBoostPressure`; jeśli auto go nie podaje: DME (OBD 0x70 / 0x0B minus ciśnienie otoczenia 0x33) |
-| **Olej silnika**, °C (zimny: „do 4000 obr.”) | CDS `statusEngineTemperature`; zapasowo DME OBD 0x5C |
-| **Moc** (środek), kW albo KM (`powerUnit`): **zewnętrzny pierścień** w kolorach M = silnik spalinowy, **wewnętrzny niebieski** = elektryk, każdy ze swoją białą wskazówką; **szara kreska** na wewnętrznym = limit, ile bateria może teraz oddać. W środku suma (im więcej kW, tym bardziej czerwonawa), pod nią dwie liczby: silnik na szaro, elektryk na niebiesko, pod pierścieniem napis MOC. Przy hamowaniu wewnętrzny świeci na jasnoniebiesko jako **odzysk** | silnik: moment na wale (FES `statusActualValueTorque2`) × obroty ÷ 9549; elektryk: napięcie × prąd baterii HV ze sterownika baterii SME (`DDB4` × `DD69`); limit: prąd rozładowania SME `DD7D` × napięcie. Tylko odczyt, przy otwartym ekranie. Moc baterii to elektryk plus elektryczne grzanie i klimatyzacja |
-| **Płyn chłodzący**, °C | CDS `statusEngineTemperature`; zapasowo DME OBD 0x05 |
-| **Bateria HV**: naładowanie w % (stan naładowania, nie pojemność), obok napięcie HV, pod spodem najniższe napięcie z jazdy albo „zimna / ciepła: mniej mocy” | `Efficiencytainment2.statusChargeOfBatteryHybrid` (surowe 0–255 = 0–100 %; surowe 115 przy 21 km zasięgu na prądzie); napięcie z SME `DDB4` (potwierdzone na X5 45e w aplikacji eDrive z repo kitu) |
+| Dial | What it shows | Where the value comes from |
+|---|---|---|
+| **Boost** | bar over the outside air | FES `displayBoostPressure`; if the car does not send it, the engine unit (OBD 0x70 / 0x0B less the outside air pressure 0x33) |
+| **Oil** | °C; cold: "up to 4000 rpm" | CDS `statusEngineTemperature`, else OBD 0x5C |
+| **Power** | kW or PS (`powerUnit`). The outer ring in M colours is the engine, the inner blue one the electric motor, each with its own needle; the grey tick is the most the battery can give now. In the middle their sum, under it the engine in grey and the electric motor in blue. When braking, the inner ring lights up light blue: the battery is charging | engine: torque (FES) × revs ÷ 9549; electric: the battery's voltage × current from the battery unit SME (`DDB4` × `DD69`), limit `DD7D`. It includes the electric heating and air conditioning |
+| **Coolant** | °C | CDS `statusEngineTemperature`, else OBD 0x05 |
+| **HV battery** | charge in %, the voltage, and under the dial the lowest voltage of this drive or "cold / warm: less power" | Efficiencytainment2 `statusChargeOfBatteryHybrid`, half a percent a step (200 = full, seen on an X5 45e after a night on the charger); voltage: SME `DDB4` |
 
-Boczne zegary mają ten sam rozmiar, a odstęp między każdymi dwoma pierścieniami jest taki sam (`pages.js` →
-`LAYOUTS`). Strefy (zimny, gorący, czerwone pole) i zakresy skal: `config.js` → `gauges`.
+The zones (cold, hot, red) and the scales are in `config.js` → `gauges`.
 
-## Kafle (`config.js` → `tiles`)
+## Tiles (`config.js` → `tiles`)
 
-**Dolot** (DME OBD 0x0F) · **Skrzynia** (`BasicDataSet.valueTemperatureTransmissionOil`, pokazywana dopiero, gdy wartość się
-zmienia; na aucie działa) · **Temp. baterii** HV (`Efficiencytainment2.statusBatteryTemperature`; poniżej 10 °C i powyżej
-40 °C elektryk daje mniej mocy, `config.js` → `hvTemp`) · **Turbo**: „OK” albo sekundy do odczekania przed wyłączeniem, w rogu ciepło turbo w %, pasek = ciepło (model z ZASADY.md) · **Spalanie**: średnie spalanie z komputera pokładowego od startu w l/100 km (`KombiIF.statusBordcomputerAverage`,
-pole `consumptionAverage1BC1`; w hybrydzie liczy też kilometry na prądzie), w rogu kilometry trasy (`statusBordcomputerTravelData`),
-pasek do 15 l/100 km. Każdy kafel:
-liczba, w rogu zakres normy (poza normą: stan w kolorze, np. „gorący”) i pasek z segmentów w kolorach M. Do wstawienia też: `energy` (kWh w baterii), `avail` (limit mocy baterii jako kafel),
-`rpm`, `soc`, `hvv`, `timing` (**Zapłon**: wyprzedzenie z DME, OBD 0x0E, poniżej 0° „cofnięty”, czyli spalanie stukowe; był na
-miejscu Spalania do 0.1.5).
+- **Intake air** (engine unit, OBD 0x0F).
+- **Gearbox** oil (`BasicDataSet`), shown once the value moves, as some cars send a fixed number.
+- **Battery temp.**: the HV battery's temperature. Under 10 °C and over 40 °C the electric drive gives less power (`hvTemp`).
+- **Turbo**: OK, or the seconds to wait before you switch the engine off, with the turbo's heat in % ([RULES.md](RULES.md)).
+- **Consumption** of this trip from the trip computer, with the trip's distance. On a hybrid the electric km count too.
 
-## Dochładzanie turbo
+You can also put in `energy` (kWh in the battery), `avail` (the power the battery can give), `rpm`, `soc`, `hvv`,
+`timing` (ignition timing; under 0° it is pulled because of knock), `ready` and `cool`.
 
-Kafel **Turbo** pokazuje „OK” albo, po mocnej jeździe, pomarańczowe sekundy do odczekania przed wyłączeniem (pasek = ciepło
-turbo). Ten sam komunikat może też stać pod zegarem mocy (`config.js` → `coolBanner`). Zasada: [ZASADY.md](ZASADY.md).
+## Turbo cool-down
 
-![Postój po mocnej jeździe](docs/preview-stop.png)
+After hard driving the **Turbo** tile counts the seconds the engine should still idle, or be driven gently, before you
+switch it off. How it works: [RULES.md](RULES.md).
 
-## Sterownik silnika (DME): tylko odczyt
+![Standing after hard driving](docs/preview-stop.png)
 
-Aplikacja pyta DME (adres 0x12) tylko o to, czego nie wysyła samo auto, tylko gdy ekran jest otwarty, i tylko
-odczytem: łącze `kit/runtime/readonly-diag.js` przepuszcza wyłącznie usługi 0x22 (ReadDataByIdentifier) i OBD 0x01.
-Każde inne żądanie (zapis, sesje, kasowanie błędów, sterowanie) jest odrzucane, zanim cokolwiek wyjdzie z head unitu;
-test `test/szs_engine/dme.test.js` to sprawdza. Ustawienie **Odczyt ze sterownika silnika → Nigdy** wyłącza DME
-całkiem (wtedy brak zegara dolotu).
+## Reads from the control units
 
-## Pliki
+The app asks the control units only for what the car does not send by itself, only while its screen is open, and only with
+reads: `kit/runtime/readonly-diag.js` lets nothing but the services 0x22 (ReadDataByIdentifier) and OBD 0x01 leave the
+head unit. Anything else (writes, sessions, clearing faults) is refused before it is sent, and
+`test/szs_engine/dme.test.js` checks that. The setting **Read from the control units → Never** turns the reads off; the
+intake air and the electric part of the power dial then stay empty.
 
-- `apps/szs_engine/main.js`: sygnały, DME, odświeżanie ekranu, log. Każdy callback w `guard()` (3 awarie w ~30 s
-  kasują wszystkie aplikacje).
-- `cooldown.js`: zasada dochładzania turbo (czysta funkcja, testy w `test/szs_engine/cooldown.test.js`); jej stan
-  jest zapisywany w `cooldown.json` w folderze danych, więc przetrwa restart.
-- `vitals.js`: skalowanie sygnałów, co mówi każdy zegar i gotowość silnika. `dme.js`: odczyty z DME. `pages.js`: rysowanie.
-- `config.js`: wszystkie liczby do strojenia.
-- Czcionka liczb: Manrope 800, pochylona i zwężona (`kit/runtime/fonts/dial.json`, robiona przez
-  `python3 -I tools/bake_dial_font.py tools/fonts/Manrope-wght.ttf kit/runtime/fonts/dial.json 800 0.2 0.88`).
-  Inne warianty do wyboru: `docs/fonts-compare.png` (A: obecna, B: cienka pochylona, C: prosta wąska).
+## Smoothness
 
-## Testy i podgląd (na komputerze, bez auta)
+With the Store's renderer the needles are drawn at the screen's rate, up to 60 frames a second, and only while something
+moves. The battery's voltage and current are asked about three times a second, slow values such as temperatures every three
+seconds (`config.js` → `dme`).
+
+## Installation (MGU Store)
+
+1. In the Store: **Settings → Add source** → `SzymonStach19/engine-gauges`.
+2. Install **Engine**. It needs `idrive7-renderd` and `mgu-inputgate`, which the Store offers with it.
+
+Never kill the app or MainApp by hand: three crashes within about 30 s make the head unit remove all apps.
+
+## Not confirmed in the car yet
+
+- The scale of the boost (0.01 bar a step) and of the torque come from other cars. The log has the first raw values
+  (`raw FES boost`, `raw engine temperatures`). A car set to psi is not supported yet.
+- Whether the engine unit answers every read through the head unit. A refusal is in the log (`dme: boost not read (...)`)
+  and the dial shows "no data".
+- The numbers of the cool-down are sensible assumptions, not BMW data. The B58 has an electric pump that cools the turbo
+  after it is switched off, so the advice is on the safe side.
+
+Every 5 minutes the log (`szs_engine.log`) has a `status:` line with the values and the number of reads.
+
+## Files
+
+- `apps/szs_engine/main.js`: signals, reads, drawing, log. Every callback runs in `guard()`.
+- `vitals.js`: the scaling of the signals and what each gauge says. `pages.js`: the drawing. `dme.js`: the reads.
+- `cooldown.js`: the turbo cool-down rule. Its state is saved in `cooldown.json`, so it survives a restart.
+- `config.js`: every number to tune.
+- The dials' figures: Manrope 800, slanted and narrowed, made by
+  `python3 -I tools/bake_dial_font.py tools/fonts/Manrope-wght.ttf kit/runtime/fonts/dial.json 800 0.2 0.88`.
+
+## Tests and previews (on a computer, without a car)
 
 ```bash
 node test/run.js
@@ -78,21 +99,8 @@ node test/run.js
 node tools/preview.js docs/preview-hard.png hard
 ```
 
-Sceny podglądu: `hard`, `ok`, `cold`, `none`, `sweep`. Budowanie paczki jak w Store: `python3 kit/tools/build.py
-szs_engine` w kopii z folderem `oap-sdk/` (index.js + package.json), którego nie ma w repo.
+Preview scenes: `hard`, `ok`, `cold`, `none`, `sweep`, `stop`.
 
-## Status: niesprawdzone na aucie
+## Licences
 
-- **Doładowanie z FES** (skala 0,01 bar) i **moment z FES** to skale z innych aut; w logu są pierwsze surowe wartości
-  (`raw FES boost`, `raw engine temperatures`) do sprawdzenia. Auto ustawione na psi: jeszcze nieobsługiwane.
-- **Olej w skrzyni** z `BasicDataSet`: skala (+48) wzięta z innych aut; czy 45e go wysyła, pokaże log (`raw gearbox oil`).
-- **DME B58 w 45e**: czy odpowiada na identyfikatory OBD F470 / F40B / F40F / F433 przez head unit, nie wiadomo.
-  Odmowa jest w logu (`dme: boost not read (...)`) i wtedy zegar pokazuje „brak danych”.
-- **Liczby dochładzania** (`config.js` → `cooldown`) to rozsądne założenia, nie dane BMW; B58 ma elektryczną pompę,
-  która po zgaszeniu sama chłodzi turbo, więc podpowiedź jest raczej ostrożna.
-- Co 5 minut linia `status:` w logu aplikacji: wartości, źródła, stan dochładzania i liczniki DME.
-
-## Instalacja (przez MGU Store, gdy będziesz gotów)
-
-Repozytorium na GitHubie z `mgu-repo.json`, w Store **Add source** → `<login>/<repo>` → **Silnik**. Wymaga
-`idrive7-renderd` i `mgu-inputgate`. Nigdy nie zabijaj aplikacji ani MainApp ręcznie.
+The code and the kit: MIT (`LICENSE`, `kit/LICENSE`). Manrope: SIL OFL 1.1. Not affiliated with BMW AG.

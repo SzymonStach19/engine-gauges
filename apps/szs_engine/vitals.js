@@ -7,7 +7,7 @@
  *   decodeBoost(v, S, psi)    FES.statusSwitchDriveDynamicSport2 -> bar over the outside air, or null
  *                             (psi: the car is set to psi, the sport display then sends 0.1 psi steps [U])
  *   decodeSoc(v, S)           Efficiencytainment2.statusChargeOfBatteryHybrid -> HV charge 0..100 %, or null; the raw value
- *                             is 0..255 (S.soc: raw x 100 / 255; on the car raw 115 with 21 km electric range)
+ *                             counts half percent, 0..200 (S.soc); more is no value (255)
  *   decodeHvTemp(v, S)        Efficiencytainment2.statusBatteryTemperature -> deg C, or null
  *   decodeTripAvg(v)          KombiIF.statusBordcomputerAverage -> the trip computer's average consumption, l/100 km
  *                             (consumptionAverage1BC1, 0.1 steps in the car's unit; as M Hybrid Cluster reads it), or null
@@ -57,9 +57,9 @@ function decodeSoc(v, S) {
             x = k ? v[k][0].displayChargingConditionHighVoltageStorage : undefined;
         }
     }
-    if (!isNum(x) || x < 0 || x > 255) return null;
-    const pct = S && S.soc ? x * S.soc.factor + (S.soc.offset || 0) : x;
-    return clamp(pct, 0, 100);
+    const sc = S && S.soc;
+    if (!sc || !isNum(x) || x < 0 || x > sc.max) return null;
+    return clamp(x * sc.factor + (sc.offset || 0), 0, 100);
 }
 
 function decodeHvTemp(v, S) {
@@ -67,19 +67,21 @@ function decodeHvTemp(v, S) {
     return isNum(t) && t > -40 && t < 85 ? t : null;
 }
 
+// the trip computer sends 4093 / 65533 and up while it has no value (seen on the car)
+const NO_CONS = 4093, NO_WAY = 65533;
 // the trip computer's consumption unit (statusUnitOfMeasurementConsumptionBC, a number or its name) -> l/100 km
 const CONS_L100 = { 1: (x) => x, 2: (x) => 282.481 / x, 3: (x) => 235.215 / x, 4: (x) => 100 / x,
     VERBRAUCH_IN_L_S_100KM: (x) => x, VERBRAUCH_IN_MPG_UK: (x) => 282.481 / x, VERBRAUCH_IN_MPG_US: (x) => 235.215 / x, VERBRAUCH_IN_KM_S_L: (x) => 100 / x };
 function decodeTripAvg(v) {
     const c = v && v.consumptionAverage1BC1, u = v && v.statusUnitOfMeasurementConsumptionBC;
     const f = CONS_L100[u === undefined || u === null ? 1 : u];
-    if (!f || !isNum(c) || c <= 0 || c >= 65535) return null;
+    if (!f || !isNum(c) || c <= 0 || c >= NO_CONS) return null;
     const l = f(c * 0.1);
     return isNum(l) && l >= 0 && l < 100 ? l : null;
 }
 function decodeTripKm(v) {
     const w = v && v.wayPassed;
-    return isNum(w) && w >= 0 && w < 65535 ? w : null;
+    return isNum(w) && w >= 0 && w < NO_WAY ? w : null;
 }
 
 function powerKw(torque, rpm) {
@@ -128,25 +130,25 @@ function readiness(oil, cfg) {
 
 function gauge(kind, v, cfg) {
     const g = cfg.gauges[kind];
-    if (!g || !isNum(v)) return { f: 0, level: 'none', text: 'brak danych' };
+    if (!g || !isNum(v)) return { f: 0, level: 'none', text: 'no data' };
     const f = clamp((v - g.bar[0]) / (g.bar[1] - g.bar[0]), 0, 1);
-    if (kind === 'timing') return v < g.low ? { f, level: 'hot', text: 'zapłon cofnięty' } : { f, level: 'ok', text: 'wyprzedzenie' };
-    if (kind === 'hpfp') return { f, level: v >= g.high ? 'high' : 'ok', text: v >= g.high ? 'pełne obciążenie' : 'wtrysk' };
-    if (kind === 'torque') return { f, level: v >= g.high ? 'high' : 'ok', text: v >= g.high ? 'pełna moc' : v < 20 ? 'bez obciążenia' : 'obciążenie' };
-    if (kind === 'iat' && v >= g.hot && v < g.crit) return { f, level: 'hot', text: 'ciepłe powietrze' };
-    if (kind === 'iat' && v < g.hot) return { f, level: v < g.cold ? 'cold' : 'ok', text: v < g.cold ? 'mroźne powietrze' : 'w normie' };
+    if (kind === 'timing') return v < g.low ? { f, level: 'hot', text: 'timing pulled' } : { f, level: 'ok', text: 'advance' };
+    if (kind === 'hpfp') return { f, level: v >= g.high ? 'high' : 'ok', text: v >= g.high ? 'full load' : 'injection' };
+    if (kind === 'torque') return { f, level: v >= g.high ? 'high' : 'ok', text: v >= g.high ? 'full power' : v < 20 ? 'no load' : 'load' };
+    if (kind === 'iat' && v >= g.hot && v < g.crit) return { f, level: 'hot', text: 'warm air' };
+    if (kind === 'iat' && v < g.hot) return { f, level: v < g.cold ? 'cold' : 'ok', text: v < g.cold ? 'freezing air' : 'normal' };
     if (kind === 'boost') {
-        if (v >= g.high) return { f, level: 'high', text: 'pełne doładowanie' };
-        if (v > 0.15) return { f, level: 'ok', text: 'doładowanie' };
-        return { f, level: 'ok', text: v < -0.15 ? 'podciśnienie' : 'bez doładowania' };
+        if (v >= g.high) return { f, level: 'high', text: 'full boost' };
+        if (v > 0.15) return { f, level: 'ok', text: 'boost' };
+        return { f, level: 'ok', text: v < -0.15 ? 'vacuum' : 'no boost' };
     }
-    if (v >= g.crit) return { f, level: 'crit', text: 'za gorący, zwolnij' };
-    if (v >= g.hot) return { f, level: 'hot', text: 'gorący' };
+    if (v >= g.crit) return { f, level: 'crit', text: 'too hot, slow down' };
+    if (v >= g.hot) return { f, level: 'hot', text: 'hot' };
     if (v < g.cold) {
-        if (kind === 'oil') return { f, level: 'cold', text: 'zimny, do ' + cfg.coldOil.rpmHint + ' obr.' };
-        return { f, level: 'cold', text: 'rozgrzewa się' };
+        if (kind === 'oil') return { f, level: 'cold', text: 'cold, up to ' + cfg.coldOil.rpmHint + ' rpm' };
+        return { f, level: 'cold', text: 'warming up' };
     }
-    return { f, level: 'ok', text: 'w normie' };
+    return { f, level: 'ok', text: 'normal' };
 }
 
 module.exports = { decodeDriveMode, themeOf, scale, decodeTemps, decodeBoost, decodeSoc, decodeHvTemp, decodeTripAvg, decodeTripKm, powerKw, createStore, readiness, gauge, PSI_PER_BAR };

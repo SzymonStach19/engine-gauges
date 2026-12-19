@@ -51,9 +51,10 @@ module.exports = [
         assert.strictEqual(V.readiness(-30, cfg).f, 0);
     }],
     ['vitals: HV charge and engine power', () => {
-        // the car's raw 0..255 (raw 115 with 21 km electric range shown)
-        assert.ok(Math.abs(V.decodeSoc({ displayChargingConditionHighVoltageStorage: 115 }, S) - 45.1) < 0.1);
-        assert.strictEqual(V.decodeSoc({ displayChargingConditionHighVoltageStorage: 255 }, S), 100);
+        // half a percent a step: a full charge stood at exactly 200 on the car, 255 came as it went to sleep
+        assert.strictEqual(V.decodeSoc({ displayChargingConditionHighVoltageStorage: 115 }, S), 57.5);
+        assert.strictEqual(V.decodeSoc({ displayChargingConditionHighVoltageStorage: 200 }, S), 100);
+        assert.strictEqual(V.decodeSoc({ displayChargingConditionHighVoltageStorage: 255 }, S), null);
         assert.strictEqual(V.decodeSoc({ list: [{ displayChargingConditionHighVoltageStorage: 0 }] }, S), 0);
         assert.strictEqual(V.decodeSoc({ displayChargingConditionHighVoltageStorage: 300 }, S), null);
         assert.strictEqual(V.decodeSoc(null), null);
@@ -72,7 +73,8 @@ module.exports = [
         assert.strictEqual(V.decodeTripAvg({ consumptionAverage1BC1: 87, statusUnitOfMeasurementConsumptionBC: 9 }), null, 'unknown unit');
         assert.strictEqual(V.decodeTripAvg(null), null);
         assert.strictEqual(V.decodeTripKm({ wayPassed: 43 }), 43);
-        assert.strictEqual(V.decodeTripKm({ wayPassed: 65535 }), null);
+        [65533, 65534, 65535].forEach((x) => assert.strictEqual(V.decodeTripKm({ wayPassed: x }), null));
+        assert.strictEqual(V.decodeTripAvg({ consumptionAverage1BC1: 4093, statusUnitOfMeasurementConsumptionBC: 'VERBRAUCH_IN_MPG_UK' }), null, 'no value, whatever the unit');
     }],
     ['vitals: the driving mode and its colours', () => {
         assert.strictEqual(V.decodeDriveMode({ actualValueModeDrivingExperience: 18 }), 'PHEV_HYBRID_ECO');

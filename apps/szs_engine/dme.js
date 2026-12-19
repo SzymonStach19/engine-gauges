@@ -8,7 +8,8 @@
  *   dme.round(want, now)   one round of reads for want = ['boost', 'oil', ...] (a promise; a round still running: none)
  *   dme.status()           { baro, failed: { k: time }, busy }
  * boost: absolute kPa minus the outside air pressure (baro, read again every baroEveryMs), in bar. A value the unit
- * refuses is asked again only after retryMs.
+ * refuses is asked again only after retryMs; one that was read before may miss c.misses times in a row first, so a
+ * single lost reply does not blank a needle for half a minute.
  */
 const RETRY_MS = 30000;
 const isNum = (x) => typeof x === 'number' && isFinite(x);
@@ -16,7 +17,7 @@ const isNum = (x) => typeof x === 'number' && isFinite(x);
 function createDme(o) {
     const c = o.cfg, rd = new o.DidReader(o.link, { ecu: c.ecu });
     let baro = 101.3, baroAt = 0, busy = false;
-    const failed = {};
+    const failed = {}, miss = {};       // miss: replies missed in a row, for a value that was read before
 
     async function freshBaro(now) {
         if (now - baroAt < c.baroEveryMs) return;
@@ -29,8 +30,9 @@ function createDme(o) {
         if (!c[k] || !c[k].length || (failed[k] && now - failed[k] < RETRY_MS)) return;
         if (k === 'boost') await freshBaro(now);
         const v = await rd.value(k, c[k]);
+        if (!isNum(v) && miss[k] !== undefined && !failed[k] && ++miss[k] < (c.misses || 1)) return;
         if (!isNum(v)) { if (!failed[k]) o.log.info('dme: ' + k + ' not read (' + why(k) + ')'); failed[k] = now; return; }
-        delete failed[k];
+        delete failed[k]; miss[k] = 0;
         o.onValue(k, k === 'boost' ? (v - baro) / 100 : v);
     }
 

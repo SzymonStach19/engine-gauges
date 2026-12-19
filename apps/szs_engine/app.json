@@ -1,8 +1,8 @@
 {
   "id": "szs_engine",
-  "title": "Silnik",
-  "description": "Najważniejsze wskaźniki silnika spalinowego X5 xDrive45e (B58): temperatura oleju i płynu chłodzącego, doładowanie turbo i podpowiedź, ile sekund silnik ma jeszcze popracować przed wyłączeniem po mocnej jeździe. Tylko odczyt",
-  "version": "0.1.6",
+  "title": "Engine",
+  "description": "Live hybrid drive gauges for the X5 xDrive45e (B58): engine and electric power, boost, oil and coolant, HV battery charge and voltage, and how many seconds the turbo still needs to cool down after hard driving. Read only",
+  "version": "0.2.0",
   "mguAppStartType": "autostart",
   "vendor": "custom",
   "loggingId": "OAEG",
@@ -46,17 +46,17 @@
     {
       "name": "MAIN",
       "kind": "canvas",
-      "title": "Silnik",
+      "title": "Engine",
       "buttons": []
     }
   ],
   "settings": [
     {
       "key": "dme",
-      "label": "Odczyt ze sterownika silnika",
+      "label": "Read from the control units",
       "type": "choice",
       "default": "auto",
-      "options": [["auto", "Gdy auto nie podaje"], ["off", "Nigdy"]]
+      "options": [["auto", "When the car does not send it"], ["off", "Never"]]
     }
   ]
 }

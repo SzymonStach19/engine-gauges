@@ -1,6 +1,6 @@
 'use strict';
 /* ===================== EDIT HERE =====================
- * Every tunable of Silnik (szs_engine). Node 8: plain ES2017 only. [U] = a guess to check on the car.
+ * Every tunable of Engine (szs_engine). Node 8: plain ES2017 only. [U] = a guess to check on the car.
  * The car: X5 xDrive45e (G05 PHEV), B58B30 3.0 l six with one twin-scroll turbo, 210 kW / 450 Nm on its own.
  */
 module.exports = Object.freeze({
@@ -16,10 +16,10 @@ module.exports = Object.freeze({
         // ignition advance, deg before TDC: a running engine ~5..40; under low the DME is pulling it (knock) [U]
         timing: { bar: [-10, 40], low: 0, normal: [5, 40] },
         segments: 16,
-        staleMs: 5000,          // a value read from a control unit (DME, SME) older than this shows as "--"
+        staleMs: 8000,          // a value read from a control unit (DME, SME) older than this shows as "--" (dme.slowMs and a miss or two fit in)
         // a value from the car's own signals keeps this long: they come only when they change (a steady charge, oil
         // temperature or boost is not sent again; with 5 s the HV charge showed "--" on the car)
-        carStaleMs: 1800000,
+        carStaleMs: 10800000,   // (3 h: 30 min hid the charge on a long drive with the battery held)
     },
     // the cold-oil hint: under gauges.oil.cold the engine is not yet ready for full load
     coldOil: { rpmHint: 4000 },
@@ -27,7 +27,7 @@ module.exports = Object.freeze({
     // the dials: 3 or 5 of oil, coolant, boost, iat, gearbox, timing, torque, power (engine + electric motor), hvbat
     // (the HV battery's charge and voltage)
     layout: ['boost', 'oil', 'power', 'coolant', 'hvbat'],
-    powerUnit: 'kW',            // the power dial in 'kW' or 'KM'
+    powerUnit: 'kW',            // the power dial in 'kW' or 'PS' (metric horsepower)
     modeThemes: true,           // the colours follow the driving mode: Sport reddish, Hybrid as always, Electric bluish
     powerStyle: 'rings',        // the power dial: 'rings' (engine outer, electric inner; chosen), 'white', 'glow' (halves)
     coolBanner: false,          // the turbo cool-down also under the power dial while it waits (the Turbo tile shows it)
@@ -55,7 +55,7 @@ module.exports = Object.freeze({
     warmFrom: 20,
     sweepMs: 2400,              // the needle check (the power dial: the electric ring up first and back first, the engine's later)
 
-    // the turbo cool-down (cooldown.js; the rule in ZASADY.md). The turbo's heat is a number 0..1:
+    // the turbo cool-down (cooldown.js; the rule in RULES.md). The turbo's heat is a number 0..1:
     //   load = max(boost / boostFull, torque / torqueFull), 0..1, while the engine runs
     //   load over heat: heat climbs towards load with time constant riseSec (a long pull at full load -> 1)
     //   load under heat: heat falls by 1 / maxSec each second, not under the load (cruising cools to the cruise level)
@@ -70,10 +70,10 @@ module.exports = Object.freeze({
         lightLoad: 0.25,        // at or under this load the turbo cools
         riseSec: 15,            // how fast the heat follows a higher load (time constant, s): 8 s of full load -> ~50 s
         hardLoad: 0.8,          // load counted as hard driving...
-        hardHoldSec: 60,        // ...after which "Możesz wyłączyć" waits at least this long (counting down)
+        hardHoldSec: 60,        // ...after which "fine to switch off" waits at least this long (counting down)
         saveMs: 5000,           // the heat is saved to the data folder this often (survives a restart)
         maxSec: 120,            // the advice at heat 1: two minutes of idling after a long full-load run
-        showFromSec: 10,        // shorter advice is not shown ("możesz wyłączyć")
+        showFromSec: 10,        // shorter advice is not shown ("fine to switch off")
         hotOil: 120, hotCoolant: 110, hotMinSec: 45,
         engineOffRpm: 300,
         offFactor: 0.5,         // engine off: the turbo is not oil-cooled by the running engine, so it cools slower
@@ -86,10 +86,9 @@ module.exports = Object.freeze({
         temp: { factor: 1, offset: -48, invalid: 255 },              // CDS.statusEngineTemperature (oil and coolant)
         gearboxTemp: { factor: 1, offset: -48, invalid: 255 },       // BasicDataSet.valueTemperatureTransmissionOil [U]
         batteryTemp: { factor: 1, offset: -50, invalid: 255 },       // Efficiencytainment2.statusBatteryTemperature (raw 59 = 9 C on the car)
-        // Efficiencytainment2.statusChargeOfBatteryHybrid: 0..255 = 0..100 % [U]. On the car raw 102..115 while charging
-        // (about 1 every 80 s, which fits ~3.7 kW) with 21 km electric range shown: 0.5 % a step would mean 36 km full,
-        // 1/2.55 means ~47 km (a winter battery at 9 C). Confirm: a full charge should end at raw 255
-        soc: { factor: 100 / 255, offset: 0 },
+        // Efficiencytainment2.statusChargeOfBatteryHybrid: half a percent a step, 0..200. Seen on the car: charged overnight
+        // it stands at exactly 200 and never above; 255 comes with every other 'no value' as the car goes to sleep
+        soc: { factor: 0.5, offset: 0, max: 200 },
         boost: { factor: 0.01, offset: 0, invalid: 255 },            // FES sport display, bar [U] (raw logged: 'raw FES boost')
         ambient: { factor: 0.5, offset: -40, invalid: 255 },
     },
@@ -98,7 +97,10 @@ module.exports = Object.freeze({
     // only while the screen is open and only for what the car's own signals do not send.
     dme: {
         ecu: 0x12,
-        pollMs: 600,            // one round of reads this often (screen open)
+        pollMs: 300,            // one round of reads this often (screen open): the battery's voltage and current, the boost
+        slow: ['iat', 'gearbox', 'oil', 'coolant', 'hvlim'],   // what changes slowly is asked only every slowMs, so the
+        slowMs: 3000,                                          // power needle gets its values twice as often for the same traffic
+        misses: 3,              // a value that was read before may stay away this many times in a row before it is left for 30 s
         baroEveryMs: 60000,     // the outside air pressure again after this long
         signalGraceMs: 8000,    // the car's own signal silent this long: ask the DME instead
         // boost: absolute pressure in kPa; the outside air pressure (baro) is taken off
@@ -158,7 +160,10 @@ module.exports = Object.freeze({
     },
 
     redrawMs: 500,              // the screen again this often while open and nothing moves
-    animMs: 70,                 // ...and this often while a needle still moves towards its value
+    softFps: 10,                // while a needle moves the screen is drawn at the renderer's rate (up to 60 a second); without
+                                // the renderer (a picture for every frame) this many times a second
     easeMs: 220,                // how fast a needle follows its value (time constant): smooth instead of jumping
+    easePolledMs: 400,          // ...for a value asked of a control unit: it comes in steps of pollMs
+    driveGapMs: 1800000,        // the car silent this long: the next drive, with its own highest and lowest values
     statsLogMs: 300000,         // a status line in the log this often
 });

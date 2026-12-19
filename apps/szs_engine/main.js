@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Silnik (szs_engine) - the combustion engine's gauges on the centre screen: oil and coolant temperature, boost, and the
+ * Engine (szs_engine) - the combustion engine's gauges on the centre screen: oil and coolant temperature, boost, and the
  * turbo cool-down advice (cooldown.js: how many seconds the engine should still idle after hard driving).
  * Values come from the car's own signals (SOME/IP: CDS temperatures, FES boost and torque). What they do not send is
  * read from the engine unit over the diagnostic link, READ ONLY (kit/readonly-diag.js), and only while the screen is
@@ -54,7 +54,7 @@ mgu.run({
             };
 
             /* ---------- the car's own signals ---------- */
-            let gearboxFirst = null, gearboxMoved = false, socRawMax = -1, driveMode = null;
+            let gearboxFirst = null, gearboxMoved = false, driveMode = null;
             const extra = {
                 [CDS]: {
                     statusEngineTemperature: guard('temperatures', (v) => {
@@ -66,9 +66,6 @@ mgu.run({
                 [EFF2]: {
                     statusChargeOfBatteryHybrid: guard('hv charge', (v) => {
                         logRaw('hv charge', v);
-                        // the scale's check: the highest raw value seen (a full charge should reach 255)
-                        const raw = v && typeof v === 'object' ? v.displayChargingConditionHighVoltageStorage : v;
-                        if (isNum(raw) && raw > socRawMax) { socRawMax = raw; if (raw >= 200) log.info('hv charge: highest raw so far ' + raw); }
                         put('soc', V.decodeSoc(v, S), 'car');
                     }),
                     statusBatteryTemperature: guard('hv temperature', (v) => { logRaw('hv temperature', v); put('hvtemp', V.decodeHvTemp(v, S), 'car'); }),
@@ -105,6 +102,13 @@ mgu.run({
             const carCtx = Object.assign({}, ctx, { settings: { get: (k) => (k === 'demo' ? 'off' : settings.get(k)), onChange: settings.onChange } });
             const car = new Car(carCtx, ['rpm', 'speed', 'torque'], extra);
             const live = () => { const d = car.data(); return d.demo ? {} : d; };
+            // the highest and lowest values belong to one drive: the app may live through the night with the head unit
+            let heardAt = 0;
+            car.onSample(guard('sample', () => {
+                const now = Date.now();
+                if (heardAt && now - heardAt > cfg.driveGapMs) { [peak, low].forEach((o) => Object.keys(o).forEach((k) => delete o[k])); log.info('a new drive: peaks from the start'); }
+                heardAt = now;
+            }));
             function engineOn() { const r = live().rpm; return isNum(r) && r >= cfg.cooldown.engineOffRpm; }
 
             /* ---------- the turbo cool-down ---------- */
@@ -137,6 +141,7 @@ mgu.run({
 
             /* ---------- the engine unit, read only, while the screen is open ---------- */
             let link = null, dme = null, dmeAt = 0;
+            const askedAt = {};
             // the car's own signal is missing: never came since the start (after the grace), or not for carStaleMs
             const missing = (k, now) => { const t = store.lastFrom(k, 'car'); return t ? now - t > cfg.gauges.carStaleMs : now - appStart > cfg.dme.signalGraceMs; };
             // a gauge's fallback is read only once its own control unit did not answer either
@@ -146,7 +151,8 @@ mgu.run({
                 if (settings.get('dme') === 'off' || !ui.isVisible('MAIN') || now - dmeAt < cfg.dme.pollMs) return;
                 dmeAt = now;
                 const shows = (k) => cfg.layout.indexOf(k) >= 0 || cfg.tiles.some((t) => t[0] === k || t[0] === 't:' + k);
-                const want = ['oil', 'coolant'].filter((k) => missing(k, now));
+                if (dme && dme.status().busy) return;                                // the last round still runs
+                let want = ['oil', 'coolant'].filter((k) => missing(k, now));
                 if (shows('iat')) want.push('iat');                                  // intake air: the car's signals have none
                 if (shows('hvv') || shows('power') || shows('hvbat')) want.push('hvv');                // the HV battery's voltage: only the SME has it
                 if (shows('power')) want.push('hvi');                                // ...and its current: the electric power
@@ -173,20 +179,22 @@ mgu.run({
                     return;
                 }
                 if (!link.ready) return;
+                want = want.filter((k) => cfg.dme.slow.indexOf(k) < 0 || !(now - askedAt[k] < cfg.dme.slowMs));
+                want.forEach((k) => { askedAt[k] = now; });
                 dme.round(want, now).catch((e) => log.warn('dme: ' + e));
             }
             setInterval(guard('dme', pollDme), 200);
 
             /* ---------- the centre screen ---------- */
-            // the needles ease towards their values (a time constant of easeMs) instead of jumping; moving: still easing
+            // the needles ease towards their values (a time constant of easeMs, easePolledMs) instead of jumping; moving: still easing
             const shown = {};
             let moving = false, easedAt = 0;
-            function ease(k, target, now, dt) {
+            function ease(k, target, dt, tau) {
                 if (!isNum(target)) { delete shown[k]; return null; }
                 const was = shown[k];
                 if (!isNum(was) || dt <= 0) { shown[k] = target; return target; }
-                const span = Math.max(1e-6, Math.abs(target) + Math.abs(was)), next = was + (target - was) * (1 - Math.exp(-dt / cfg.easeMs));
-                shown[k] = Math.abs(next - target) / span < 0.002 ? target : next;
+                const next = was + (target - was) * (1 - Math.exp(-dt / tau));
+                shown[k] = Math.abs(next - target) < (k === 'boost' ? 0.003 : 0.05) ? target : next;      // under what the eye sees: there
                 if (shown[k] !== target) moving = true;
                 return shown[k];
             }
@@ -196,7 +204,7 @@ mgu.run({
                 cfg.layout.concat(cfg.tiles.map((t) => t[0].replace(/^t:/, '')), Object.keys(cfg.fallback).map((k) => cfg.fallback[k]), ['oil', 'coolant', 'iat', 'gearbox', 'timing', 'power', 'ekw', 'rpm', 'soc', 'hvtemp', 'hvv', 'avail']).forEach((k) => {
                     if (g[k]) return;
                     const e = store.entry(k, now);
-                    g[k] = { v: ease(k, e ? e.v : null, now, dt), src: e ? e.src : null, peak: peak[k], low: low[k] };
+                    g[k] = { v: ease(k, e ? e.v : null, dt, e && e.src !== 'car' ? cfg.easePolledMs : cfg.easeMs), src: e ? e.src : null, peak: peak[k], low: low[k] };
                 });
                 const sp = live().speed;
                 // the ignition timing means nothing with the combustion engine off (driving electric): shown as off
@@ -205,23 +213,20 @@ mgu.run({
                 return { theme: cfg.modeThemes === false ? 'hybrid' : V.themeOf(driveMode), gauges: g, cool: cool.state(now), cfg, parked: !(isNum(sp) && sp > 3), sweep: P.sweepAt(phase), sweepPhase: phase };
             }
             // the needle check: every time the screen opens, the needles run up and back once (redrawn fast meanwhile)
-            let page = 0, drawQueued = false, sweepFrom = 0;
+            let page = 0, dirty = true, swept = false, lastDraw = 0, sweepFrom = 0;
             const sweeping = () => P.sweepAt((Date.now() - sweepFrom) / cfg.sweepMs) !== null;
+            // called by the kit once per screen refresh (or softFps times a second without the renderer): a frame only when
+            // something moves or changed, else every redrawMs
             const draw = guard('draw', () => {
-                drawQueued = false;
-                if (!ui.isVisible('MAIN')) return undefined;
+                const now = Date.now(), sw = sweeping();
+                if (!ui.isVisible('MAIN') || !(dirty || moving || sw || swept || now - lastDraw >= cfg.redrawMs || now < lastDraw)) return undefined;
+                dirty = false; swept = sw; lastDraw = now;                              // swept: the first frame after the check comes at once
                 const t = ctx.theme(), cv = ctx.canvas(1600, 520).clear('#000000');
                 P.draw(page, cv, t, model());
                 return ui.image('MAIN_GFX', cv);
             });
-            function changed() { if (!drawQueued) { drawQueued = true; setTimeout(draw, 0); } }
-            let lastDraw = 0;
-            setInterval(guard('redraw', () => {
-                const now = Date.now();
-                // fast while the needle check runs or a needle still eases, else every redrawMs
-                const due = sweeping() || moving ? cfg.animMs : cfg.redrawMs;
-                if (ui.isVisible('MAIN') && now - lastDraw >= due) { lastDraw = now; changed(); }
-            }), 60);
+            const loop = ctx.loop('MAIN', cfg.softFps, draw);
+            function changed() { dirty = true; if (loop) loop.kick(); }
             ui.onVisible(guard('visible', (name, on) => {
                 if (name !== 'MAIN') return;
                 if (on) { sweepFrom = Date.now(); changed(); } else if (link) link.cancel();                            // the screen left: drop the queued reads
@@ -249,7 +254,7 @@ mgu.run({
             });
             sweepFrom = Date.now();
             changed();
-            log.info('started: Silnik ' + ((ctx.spec && ctx.spec.version) || '?') + ', dme ' + (settings.get('dme') || 'auto'));
+            log.info('started: Engine ' + ((ctx.spec && ctx.spec.version) || '?') + ', dme ' + (settings.get('dme') || 'auto'));
         } catch (e) {
             log.error('start: ' + (e && e.stack || e));
         }

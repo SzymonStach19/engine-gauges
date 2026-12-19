@@ -16,7 +16,7 @@
 const G = require('./kit/gauges');
 const V = require('./vitals');
 
-const TABS = ['Silnik'];
+const TABS = ['Engine'];
 const W = 1600;
 const C = { bg: '#000000', card: '#111113', edge: '#1e1e21', text: '#f2f2f2', sub: '#9b9b9f', faint: '#5f5f63', track: '#242427',
     warn: '#e0a14b', crit: '#e7222e' };
@@ -41,8 +41,8 @@ const M_LIGHT = M_RAMP[0];
 const LEVEL = { cold: M_LIGHT, ok: C.sub, high: C.crit, hot: C.warn, crit: C.crit, none: C.faint };
 // each gauge: its name under the dial and its unit
 const KINDS = {
-    oil: { name: 'Olej', unit: '°C' }, coolant: { name: 'Płyn chł.', unit: '°C' }, boost: { name: 'Doładowanie', unit: 'bar' },
-    torque: { name: 'Moment', unit: 'Nm' }, iat: { name: 'Dolot', unit: '°C' }, gearbox: { name: 'Skrzynia', unit: '°C' }, hpfp: { name: 'Wtrysk', unit: 'bar' }, timing: { name: 'Zapłon', unit: '°' },
+    oil: { name: 'Oil', unit: '°C' }, coolant: { name: 'Coolant', unit: '°C' }, boost: { name: 'Boost', unit: 'bar' },
+    torque: { name: 'Torque', unit: 'Nm' }, iat: { name: 'Intake air', unit: '°C' }, gearbox: { name: 'Gearbox', unit: '°C' }, hpfp: { name: 'Injection', unit: 'bar' }, timing: { name: 'Timing', unit: '°' },
 };
 // the five places: radius (biggest in the middle), set out from the centre with the same gap between every two rings;
 // all rings centred at DIAL_Y
@@ -61,7 +61,7 @@ const DIAL_Y = 206;
 
 const isNum = (x) => typeof x === 'number' && isFinite(x);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
-const KM_PER_KW = 1.35962;
+const PS_PER_KW = 1.35962;
 const alpha = (hex, a) => hex + ('0' + Math.round(clamp(a, 0, 1) * 255).toString(16)).slice(-2);
 function hexMix(a, b, k) {
     const p = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)), A = p(a), B = p(b);
@@ -71,8 +71,8 @@ function mAt(f) {
     const x = clamp(f, 0, 1) * (M_RAMP.length - 1), i = Math.min(M_RAMP.length - 2, Math.floor(x));
     return hexMix(M_RAMP[i], M_RAMP[i + 1], x - i);
 }
-/** n decimals with a Polish comma */
-const dec = (x, n) => x.toFixed(n === undefined ? 1 : n).replace('.', ',');
+/** n decimals */
+const dec = (x, n) => x.toFixed(n === undefined ? 1 : n);
 const text = (cv, s, x, y, size, c, align, font, spacing) => cv.text(String(s), x, y, size, c, { align: align || 'left', font: font || 'label', spacing });
 const caps = (cv, s, x, y, size, c, align) => text(cv, String(s).toUpperCase(), x, y, size, c || C.sub, align, 'bold', 1.5);
 
@@ -153,14 +153,14 @@ function dial(cv, cx, cy, r, kind, e, cfg, sweep, font) {
     const ns = Math.max(15, Math.round(r * 0.135)), ny = cy + r * 0.86 + ns * 0.4;
     caps(cv, k.name, cx, ny, ns, C.text, 'center');
     if (sweep !== null) return;
-    const note = v === null ? 'brak danych' : st.level !== 'ok' ? st.text : e && isNum(e.peak) ? 'maks. ' + valueText(kind, e.peak) + ' ' + k.unit : st.text;
+    const note = v === null ? 'no data' : st.level !== 'ok' ? st.text : e && isNum(e.peak) ? 'max ' + valueText(kind, e.peak) + ' ' + k.unit : st.text;
     text(cv, note + (e && (e.src === 'dme' || e.src === 'egs') ? '  ·  ' + e.src.toUpperCase() : ''), cx, ny + ns + 10, ns, st.level === 'ok' || v === null ? C.faint : LEVEL[st.level], 'center', 'label');
 }
 
 /**
  * The power dial (the centre), unlike the others: two full rings. The outer ring (M colours) is the combustion engine's
  * kW, the inner ring (blue) the electric motor's (the HV battery's voltage x current); each has its own white marker.
- * Recuperation fills the inner ring in M light blue ("odzysk"). The middle shows the two together; under the ring
+ * Recuperation fills the inner ring in M light blue (charging). The middle shows the two together; under the ring
  * the share of each, or the turbo cool-down while the car stands and it waits.
  */
 function powerDial(cv, cx, cy, r, gs, cfg, sweep, font, m) {
@@ -198,15 +198,15 @@ function powerDial(cv, cx, cy, r, gs, cfg, sweep, font, m) {
     // the outer ring's scale (the engine's kW)
     const tick = (deg, label) => { const a = deg * Math.PI / 180, tr = rim1 + ts * 0.8; text(cv, label, cx + Math.sin(a) * tr, cy - Math.cos(a) * tr + ts * 0.36, ts, C.faint, 'center', 'label'); };
     tick(-135, '0'); tick(-67.5, String(Math.round(T.powerKw / 4))); tick(67.5, String(Math.round(T.powerKw * 3 / 4))); tick(135, String(T.powerKw));
-    // the middle: both together, in kW or KM (config.powerUnit)
-    const km = cfg.powerUnit === 'KM', u = (x) => (km ? x * KM_PER_KW : x);
+    // the middle: both together, in kW or PS (config.powerUnit)
+    const ps1 = cfg.powerUnit === 'PS', u = (x) => (ps1 ? x * PS_PER_KW : x);
     const total = v === null && ev === null ? null : (v || 0) + Math.max(0, ev || 0);
     const val = sweep !== null ? '' : total === null ? '--' : String(Math.round(u(total))), vs = Math.round(r * (val.length >= 4 ? 0.36 : 0.44));
     // the total turns reddish the more power there is (bluish in the electric theme): white up to 30 % of the most the
     // two can give, the theme's hot colour at full
     const hot = total === null ? 0 : clamp((total / (T.powerKw + T.eKw) - 0.3) / 0.7, 0, 1);
     if (val) text(cv, val, cx, cy + vs * 0.36, vs, total === null ? C.faint : hexMix('#f2f2f2', C.powerHot || '#e7222e', hot), 'center', font);
-    text(cv, km ? 'KM' : 'kW', cx, cy + r * 0.36, Math.max(15, Math.round(r * 0.14)), C.sub, 'center', 'label');
+    text(cv, ps1 ? 'PS' : 'kW', cx, cy + r * 0.36, Math.max(15, Math.round(r * 0.14)), C.sub, 'center', 'label');
     // who gives what, inside the rings under the total: "182  64" (the engine grey, the electric motor blue; with
     // recuperation the blue one is what comes back, the inner ring lit light blue)
     if (sweep === null && (v !== null || ev !== null)) {
@@ -218,12 +218,12 @@ function powerDial(cv, cx, cy, r, gs, cfg, sweep, font, m) {
         text(cv, pm, px + w1 + w2, py, ps, M_LIGHT, 'left', 'bold');   // the electric motor in blue (its ring)
     }
     const ns = Math.max(15, Math.round(r * 0.135)), ny = cy + r * 0.86 + ns * 0.4;
-    caps(cv, 'Moc', cx, ny + 10, ns, C.text, 'center');
+    caps(cv, 'Power', cx, ny + 10, ns, C.text, 'center');
     if (sweep !== null) return;
     // the turbo cool-down, only while it waits and the car stands (when switching off comes up): under the name,
     // in orange, counting down
     const cool = m && m.cool, wait = cool && cool.sec > 0 && cool.why !== 'off' && cfg.coolBanner && m.parked !== false;
-    if (wait) text(cv, (cool.why === 'hot' ? 'Gorący silnik: poczekaj ' : 'Poczekaj ') + cool.sec + ' s przed wyłączeniem', cx, ny + 38, ns + 2, C.warn, 'center', 'bold');
+    if (wait) text(cv, (cool.why === 'hot' ? 'Hot engine: wait ' : 'Wait ') + cool.sec + ' s before switching off', cx, ny + 38, ns + 2, C.warn, 'center', 'bold');
 }
 
 /**
@@ -252,21 +252,21 @@ function powerHalves(cv, cx, cy, r0, gs, cfg, sweep, font, m, style) {
     if (fM !== null) mark(135 - 135 * fM);
     const tick = (deg, label) => { const a = deg * Math.PI / 180, tr = rim1 + ts * 0.95; text(cv, label, cx + Math.sin(a) * tr, cy - Math.cos(a) * tr + ts * 0.36, ts, C.faint, 'center', 'label'); };
     tick(-135, '0'); tick(-67.5, String(Math.round(T.powerKw / 2))); tick(135, '0'); tick(67.5, String(Math.round(T.eKw / 2)));
-    const km = cfg.powerUnit === 'KM', u = (x) => (km ? x * KM_PER_KW : x);
+    const ps1 = cfg.powerUnit === 'PS', u = (x) => (ps1 ? x * PS_PER_KW : x);
     const total = v === null && ev === null ? null : (v || 0) + Math.max(0, ev || 0);
     const val = sweep !== null ? '' : total === null ? '--' : String(Math.round(u(total))), vs = Math.round(r * (val.length >= 4 ? 0.46 : 0.56));
     if (val) text(cv, val, cx, cy + vs * 0.36, vs, total === null ? C.faint : C.text, 'center', font);
-    text(cv, km ? 'KM' : 'kW', cx, cy + r * 0.47, Math.max(15, Math.round(r * 0.17)), C.sub, 'center', 'label');
+    text(cv, ps1 ? 'PS' : 'kW', cx, cy + r * 0.47, Math.max(15, Math.round(r * 0.17)), C.sub, 'center', 'label');
     const ns = Math.max(15, Math.round(r * 0.135)), ny = cy + r * 0.86 + ns * 0.4;
     if (style === 'white') {
         // the M stripes before the name, the two centred together
-        const tw = cv.textWidth('MOC', ns, { font: 'bold', spacing: 1.5 }), sw = Math.round(ns * 0.9 * 0.42) * 3 + Math.round(ns * 0.9 * 0.36), x0 = cx - (sw + 10 + tw) / 2;
+        const tw = cv.textWidth('POWER', ns, { font: 'bold', spacing: 1.5 }), sw = Math.round(ns * 0.9 * 0.42) * 3 + Math.round(ns * 0.9 * 0.36), x0 = cx - (sw + 10 + tw) / 2;
         stripe(cv, x0, ny - Math.round(ns * 0.9) + 2, Math.round(ns * 0.9));
-        caps(cv, 'Moc', x0 + sw + 10, ny, ns, C.text, 'left');
+        caps(cv, 'Power', x0 + sw + 10, ny, ns, C.text, 'left');
     }
-    else caps(cv, 'Moc', cx, ny, ns, C.text, 'center');
+    else caps(cv, 'Power', cx, ny, ns, C.text, 'center');
     if (sweep !== null) return;
-    const left = 'silnik ' + (v === null ? '--' : Math.round(u(v))), right = regen ? 'odzysk ' + Math.round(u(-ev)) : 'elektryk ' + (ev === null ? '--' : Math.round(u(ev)));
+    const left = 'engine ' + (v === null ? '--' : Math.round(u(v))), right = regen ? 'charging ' + Math.round(u(-ev)) : 'electric ' + (ev === null ? '--' : Math.round(u(ev)));
     const sw = cv.textWidth(left + '   ', ns, { font: 'label' }), rw = cv.textWidth(right, ns, { font: 'label' }), x0 = cx - (sw + rw) / 2;
     text(cv, left, x0, ny + ns + 12, ns, C.sub, 'left', 'label');
     text(cv, right, x0 + sw, ny + ns + 12, ns, regen ? M_LIGHT : C.sub, 'left', 'label');
@@ -293,22 +293,22 @@ function batDial(cv, cx, cy, r, gs, cfg, sweep, font) {
     const hvv = hv && isNum(hv.v) ? hv.v : null;
     text(cv, sweep === null && hvv !== null ? '%  ·  ' + Math.round(hvv) + ' V' : '%', cx, cy + r * 0.47, Math.max(15, Math.round(r * 0.17)), C.sub, 'center', 'label');
     const ns = Math.max(15, Math.round(r * 0.135)), ny = cy + r * 0.86 + ns * 0.4;
-    caps(cv, 'Bateria HV', cx, ny, ns, C.text, 'center');
+    caps(cv, 'HV battery', cx, ny, ns, C.text, 'center');
     if (sweep !== null) return;
     const T = cfg.hvTemp, tv = t && isNum(t.v) ? t.v : null, limit = tv !== null && (tv < T.cold || tv > T.warm);
-    const note = limit ? (tv < T.cold ? 'zimna: mniej mocy' : 'ciepła: mniej mocy') : hv && isNum(hv.low) && hvv !== null && hv.low < hvv - 1 ? 'min ' + Math.round(hv.low) + ' V' : '';
+    const note = limit ? (tv < T.cold ? 'cold: less power' : 'warm: less power') : hv && isNum(hv.low) && hvv !== null && hv.low < hvv - 1 ? 'min ' + Math.round(hv.low) + ' V' : '';
     if (note) text(cv, note, cx, ny + ns + 10, ns, limit ? (tv < T.cold ? M_LIGHT : C.warn) : C.faint, 'center', 'label');
 }
 
 /** What the cool-down says, in words. */
 function coolWords(s) {
-    if (!s || s.why === 'nodata') return { head: 'Turbo: brak danych o obciążeniu', sub: 'potrzebne doładowanie albo moment obrotowy silnika', c: C.faint };
-    if (s.why === 'off') return { head: 'Silnik spalinowy zgaszony', sub: 'turbo jeszcze ciepłe (ok. ' + s.sec + ' s), pompa elektryczna dochładza', c: C.sub };
+    if (!s || s.why === 'nodata') return { head: 'Turbo: the load is not known', sub: 'needs the boost or the engine torque', c: C.faint };
+    if (s.why === 'off') return { head: 'Engine off', sub: 'the turbo is still warm (about ' + s.sec + ' s), the electric pump cools it', c: C.sub };
     if (s.sec > 0) {
-        return { head: 'Poczekaj ' + s.sec + ' s przed wyłączeniem', c: C.warn,
-            sub: s.why === 'hot' ? 'olej albo płyn gorący: niech silnik popracuje na wolnych obrotach' : 'po mocnej jeździe: wolne obroty albo spokojna jazda chłodzą turbo' };
+        return { head: 'Wait ' + s.sec + ' s before switching off', c: C.warn,
+            sub: s.why === 'hot' ? 'hot oil or coolant: let the engine idle' : 'after hard driving: idling or gentle driving cools the turbo' };
     }
-    return { head: 'Możesz wyłączyć silnik', sub: 'turbo nie potrzebuje dochładzania', c: C.text };
+    return { head: 'Fine to switch off', sub: 'the turbo needs no cooling down', c: C.text };
 }
 
 
@@ -356,16 +356,16 @@ function hbar(cv, x, y, w, h, n, f, colour) {
 const bar = (cv, x, y, w, h, f, colour) => hbar(cv, x + 18, y + h - 22, w - 36, 7, Math.max(8, Math.round((w - 36) / 18)), f, colour);
 
 /** A temperature tile ('t:<kind>'): the value in the dials' figures, its zone as colour and word, a flat scale. */
-const TEMP_NAMES = { oil: 'Olej', coolant: 'Płyn', iat: 'Dolot', gearbox: 'Skrzynia', hvtemp: 'Temp. baterii' };
+const TEMP_NAMES = { oil: 'Oil', coolant: 'Coolant', iat: 'Intake air', gearbox: 'Gearbox', hvtemp: 'Battery temp.' };
 function tempTile(kind) {
     return (cv, x, y, w, h, m, font) => {
         const cfg = m.cfg, e = (m.gauges || {})[kind], v = e && isNum(e.v) ? e.v : null;
         // the battery's zones from config.hvTemp (cold / warm: less power), the rest from config.gauges
         const z = kind === 'hvtemp' ? { bar: cfg.hvTemp.bar, cold: cfg.hvTemp.cold, hot: cfg.hvTemp.warm, crit: Infinity } : cfg.gauges[kind];
         const lvl = v === null ? 'none' : v >= z.crit ? 'crit' : v >= z.hot ? 'hot' : v < z.cold ? 'cold' : 'ok';
-        const word = { none: '', ok: '', cold: kind === 'oil' ? 'do ' + cfg.coldOil.rpmHint + ' obr.' : kind === 'hvtemp' ? 'mniej mocy' : 'zimny', hot: kind === 'hvtemp' ? 'mniej mocy' : 'gorący', crit: 'za gorący' }[lvl];
+        const word = { none: '', ok: '', cold: kind === 'oil' ? 'up to ' + cfg.coldOil.rpmHint + ' rpm' : kind === 'hvtemp' ? 'less power' : 'cold', hot: kind === 'hvtemp' ? 'less power' : 'hot', crit: 'too hot' }[lvl];
         // the normal range top right (the state instead, in its colour, when out of it)
-        tile(cv, x, y, w, h, TEMP_NAMES[kind] || kind, word ? '' : 'norma ' + z.cold + '–' + z.hot + ' °C');
+        tile(cv, x, y, w, h, TEMP_NAMES[kind] || kind, word ? '' : 'normal ' + z.cold + '–' + z.hot + ' °C');
         if (word) text(cv, word, x + w - 18, y + 28, 15, LEVEL[lvl], 'right', 'label');
         figure(cv, v === null ? '--' : String(Math.round(v)), '°C', x + 18, y + TILE_V, 44, v === null ? C.faint : lvl === 'ok' ? C.text : LEVEL[lvl], font);
         bar(cv, x, y, w, h, v === null ? 0 : (v - z.bar[0]) / (z.bar[1] - z.bar[0]));
@@ -376,18 +376,18 @@ const TILES = {
     /** the oil's warm-up to full power */
     ready(cv, x, y, w, h, m, font) {
         const gs = m.gauges || {}, oil = gs.oil && gs.oil.v, rd = V.readiness(isNum(oil) ? oil : null, m.cfg), full = m.cfg.gauges.oil.cold;
-        tile(cv, x, y, w, h, 'Gotowość', rd && rd.ready ? 'pełna moc' : 'do ' + full + ' °C');
+        tile(cv, x, y, w, h, 'Readiness', rd && rd.ready ? 'full power' : 'to ' + full + ' °C');
         if (!rd) figure(cv, '--', '', x + 18, y + TILE_V, 44, C.faint, font);
         else if (!rd.ready) figure(cv, '-' + rd.left, '°C', x + 18, y + TILE_V, 44, M_LIGHT, font);
-        else text(cv, 'Gotowy', x + 18, y + TILE_V - 4, 30, C.text, 'left', 'bold');
+        else text(cv, 'Ready', x + 18, y + TILE_V - 4, 30, C.text, 'left', 'bold');
         bar(cv, x, y, w, h, rd ? rd.f : 0);
     },
     /** the turbo cool-down: the seconds big while it waits */
     /** the turbo, small: its heat (the cool-down's model) as the scale, OK or the seconds to wait */
     turbo(cv, x, y, w, h, m, font) {
         const s = m.cool, wait = s && s.sec > 0 && s.why !== 'off', known = s && s.why !== 'nodata';
-        tile(cv, x, y, w, h, 'Turbo', wait ? '' : known ? 'ciepło ' + Math.round(s.heat * 100) + ' %' : '');
-        if (wait) text(cv, 'poczekaj', x + w - 18, y + 28, 15, C.warn, 'right', 'label');
+        tile(cv, x, y, w, h, 'Turbo', wait ? '' : known ? 'heat ' + Math.round(s.heat * 100) + ' %' : '');
+        if (wait) text(cv, 'wait', x + w - 18, y + 28, 15, C.warn, 'right', 'label');
         if (wait) figure(cv, String(s.sec), 's', x + 18, y + TILE_V, 44, C.warn, font);
         else if (known) text(cv, 'OK', x + 18, y + TILE_V - 2, 36, C.text, 'left', 'bold');      // the dials' figures have no letters
         else text(cv, '--', x + 18, y + TILE_V, 44, C.faint, 'left', font);
@@ -395,47 +395,47 @@ const TILES = {
     },
     cool(cv, x, y, w, h, m, font) {
         const s = m.cool, wd = coolWords(s), wait = s && s.sec > 0 && s.why !== 'off';
-        tile(cv, x, y, w, h, 'Dochładzanie turbo', s && isNum(s.load) ? 'obciążenie ' + Math.round(s.load * 100) + ' %' : '', true);
+        tile(cv, x, y, w, h, 'Turbo cool-down', s && isNum(s.load) ? 'load ' + Math.round(s.load * 100) + ' %' : '', true);
         if (wait) {
             const r = figure(cv, String(s.sec), 's', x + 18, y + TILE_V, 44, C.warn, font);
-            const room = x + w - 18 - (r + 18), long = s.why === 'hot' ? 'gorący silnik: poczekaj' : 'poczekaj przed wyłączeniem';
-            text(cv, cv.textWidth(long, 22, { font: 'bold' }) <= room ? long : 'poczekaj', r + 18, y + TILE_V - 4, 22, C.text, 'left', 'bold');
+            const room = x + w - 18 - (r + 18), long = s.why === 'hot' ? 'hot engine: wait' : 'wait before switching off';
+            text(cv, cv.textWidth(long, 22, { font: 'bold' }) <= room ? long : 'wait', r + 18, y + TILE_V - 4, 22, C.text, 'left', 'bold');
         } else text(cv, wd.head, x + 18, y + TILE_V - 4, 26, wd.c, 'left', 'bold');
         bar(cv, x, y, w, h, s ? s.heat : 0);
     },
     /** the engine's power, from its torque and rpm */
     /**
      * Power: the combustion engine (torque x rpm) and the electric motor (the HV battery's voltage x current) side by
-     * side; a negative electric power is recuperation ("odzysk")
+     * side; a negative electric power is recuperation (charging)
      */
     power(cv, x, y, w, h, m, font) {
         const gs = m.gauges || {}, T = m.cfg.tileScale, e = gs.power, el = gs.ekw;
         const v = e && isNum(e.v) ? e.v : null, ev = el && isNum(el.v) ? el.v : null, regen = ev !== null && ev < -1;
         const half = (w - 36 - 24) / 2, x2 = x + 18 + half + 24;
-        tile(cv, x, y, w, h, 'Silnik', '');
-        caps(cv, regen ? 'Odzysk' : 'Elektryk', x2, y + 28, 14, regen ? M_LIGHT : C.sub);
-        if (e && isNum(e.peak)) text(cv, 'maks. ' + Math.round(e.peak), x + 18 + half, y + 28, 15, C.faint, 'right', 'label');
+        tile(cv, x, y, w, h, 'Engine', '');
+        caps(cv, regen ? 'Charging' : 'Electric', x2, y + 28, 14, regen ? M_LIGHT : C.sub);
+        if (e && isNum(e.peak)) text(cv, 'max ' + Math.round(e.peak), x + 18 + half, y + 28, 15, C.faint, 'right', 'label');
         cv.fillRect(Math.round(x2 - 12), y + 16, 1, h - 32, '#1e1e21');          // a hairline between the two halves
         figure(cv, v === null ? '--' : String(Math.round(v)), 'kW', x + 18, y + TILE_V, 44, v === null ? C.faint : C.text, font);
         figure(cv, ev === null ? '--' : String(Math.round(Math.abs(ev))), 'kW', x2, y + TILE_V, 44, ev === null ? C.faint : regen ? M_LIGHT : C.text, font);
     },
     rpm(cv, x, y, w, h, m, font) {
         const e = (m.gauges || {}).rpm, v = e && isNum(e.v) ? e.v : null, T = m.cfg.tileScale;
-        tile(cv, x, y, w, h, 'Obroty', e && isNum(e.peak) ? 'maks. ' + Math.round(e.peak / 100) * 100 : '');
-        figure(cv, v === null ? '--' : String(Math.round(v / 10) * 10), 'obr.', x + 18, y + TILE_V, 44, v === null ? C.faint : v >= T.rpmRed ? C.crit : C.text, font);
+        tile(cv, x, y, w, h, 'Revs', e && isNum(e.peak) ? 'max ' + Math.round(e.peak / 100) * 100 : '');
+        figure(cv, v === null ? '--' : String(Math.round(v / 10) * 10), 'rpm', x + 18, y + TILE_V, 44, v === null ? C.faint : v >= T.rpmRed ? C.crit : C.text, font);
         bar(cv, x, y, w, h, v === null ? 0 : v / T.rpm);
     },
     /** the HV battery's voltage (SME), the lowest of this drive beside it (the drop under load) */
     hvv(cv, x, y, w, h, m, font) {
         const e = (m.gauges || {}).hvv, v = e && isNum(e.v) ? e.v : null, T = m.cfg.hvv;
-        tile(cv, x, y, w, h, 'Napięcie HV', e && isNum(e.low) && v !== null && e.low < v - 1 ? 'min ' + Math.round(e.low) : '');
+        tile(cv, x, y, w, h, 'HV voltage', e && isNum(e.low) && v !== null && e.low < v - 1 ? 'min ' + Math.round(e.low) : '');
         figure(cv, v === null ? '--' : String(Math.round(v)), 'V', x + 18, y + TILE_V, 44, v === null ? C.faint : C.text, font);
         bar(cv, x, y, w, h, v === null ? 0 : (v - T.bar[0]) / (T.bar[1] - T.bar[0]), M_LIGHT);
     },
     /** the energy in the HV battery now: its charge x the usable energy (kWh) */
     energy(cv, x, y, w, h, m, font) {
         const e = (m.gauges || {}).soc, v = e && isNum(e.v) ? e.v : null, B = m.cfg.battery;
-        tile(cv, x, y, w, h, 'Energia', '');
+        tile(cv, x, y, w, h, 'Energy', '');
         figure(cv, v === null ? '--' : dec(v / 100 * B.usableKwh), 'kWh', x + 18, y + TILE_V, 44, v === null ? C.faint : C.text, font);
         bar(cv, x, y, w, h, v === null ? 0 : v / 100, M_LIGHT);
     },
@@ -443,25 +443,25 @@ const TILES = {
     avail(cv, x, y, w, h, m, font) {
         const e = (m.gauges || {}).avail, v = e && isNum(e.v) ? e.v : null, B = m.cfg.battery, T = m.cfg.tileScale;
         const low = v !== null && v < T.eKw * 0.6;
-        tile(cv, x, y, w, h, 'Moc z baterii', low ? 'ograniczona' : '');
-        if (low) text(cv, 'ograniczona', x + w - 18, y + 28, 15, C.warn, 'right', 'label');
+        tile(cv, x, y, w, h, 'Battery power', low ? 'limited' : '');
+        if (low) text(cv, 'limited', x + w - 18, y + 28, 15, C.warn, 'right', 'label');
         figure(cv, v === null ? '--' : String(Math.round(v)), 'kW', x + 18, y + TILE_V, 44, v === null ? C.faint : low ? C.warn : C.text, font);
         bar(cv, x, y, w, h, v === null ? 0 : v / B.availKw, M_LIGHT);
     },
     /** the ignition timing (DME): under config.gauges.timing.low the DME is pulling it (knock) */
     timing(cv, x, y, w, h, m, font) {
         const e = (m.gauges || {}).timing, v = e && isNum(e.v) ? e.v : null, g = m.cfg.gauges.timing, pulled = v !== null && v < g.low;
-        tile(cv, x, y, w, h, 'Zapłon', pulled ? '' : 'norma ' + g.normal[0] + '–' + g.normal[1] + '°');
-        if (pulled) text(cv, 'cofnięty', x + w - 18, y + 28, 15, C.warn, 'right', 'label');
-        if (e && e.off) text(cv, 'silnik wył.', x + 18, y + TILE_V - 4, 26, C.faint, 'left', 'bold');   // driving electric
+        tile(cv, x, y, w, h, 'Timing', pulled ? '' : 'normal ' + g.normal[0] + '–' + g.normal[1] + '°');
+        if (pulled) text(cv, 'pulled', x + w - 18, y + 28, 15, C.warn, 'right', 'label');
+        if (e && e.off) text(cv, 'engine off', x + 18, y + TILE_V - 4, 26, C.faint, 'left', 'bold');   // driving electric
         else figure(cv, v === null ? '--' : (v < -0.25 ? '-' : '') + dec(Math.abs(v)), '°', x + 18, y + TILE_V, 44, v === null ? C.faint : pulled ? C.warn : C.text, font);
         bar(cv, x, y, w, h, v === null ? 0 : (v - g.bar[0]) / (g.bar[1] - g.bar[0]));
     },
     /** the HV battery's temperature: cold or warm, the electric drive gives less */
     hvtemp(cv, x, y, w, h, m, font) {
         const e = (m.gauges || {}).hvtemp, v = e && isNum(e.v) ? e.v : null, T = m.cfg.hvTemp;
-        const note = v === null ? '' : v < T.cold ? 'zimna' : v > T.warm ? 'ciepła' : '';
-        tile(cv, x, y, w, h, 'Temp. bat. HV', note);
+        const note = v === null ? '' : v < T.cold ? 'cold' : v > T.warm ? 'warm' : '';
+        tile(cv, x, y, w, h, 'HV battery temp.', note);
         const col = v === null ? C.faint : v < T.cold ? M_LIGHT : v > T.warm ? C.warn : C.text;
         figure(cv, v === null ? '--' : String(Math.round(v)), '°C', x + 18, y + TILE_V, 44, col, font);
         bar(cv, x, y, w, h, v === null ? 0 : (v - T.bar[0]) / (T.bar[1] - T.bar[0]));
@@ -469,14 +469,14 @@ const TILES = {
     /** the fuel used since the trip started: the trip computer's average, l/100 km, and the trip's km */
     fuel(cv, x, y, w, h, m, font) {
         const gs = m.gauges || {}, e = gs.fuel, k = gs.tripkm, v = e && isNum(e.v) ? e.v : null, km = k && isNum(k.v) ? k.v : null;
-        tile(cv, x, y, w, h, 'Spalanie', km === null ? 'od startu' : 'od startu · ' + Math.round(km) + ' km');
+        tile(cv, x, y, w, h, 'Consumption', km === null ? 'this trip' : 'this trip · ' + Math.round(km) + ' km');
         figure(cv, v === null ? '--' : dec(v), 'l/100', x + 18, y + TILE_V, 44, v === null ? C.faint : C.text, font);
         bar(cv, x, y, w, h, v === null ? 0 : v / m.cfg.fuelBar);
     },
     /** the HV battery's charge (what the electric motor can still add) */
     soc(cv, x, y, w, h, m, font) {
         const e = (m.gauges || {}).soc, v = e && isNum(e.v) ? e.v : null;
-        tile(cv, x, y, w, h, 'Bateria HV', '');
+        tile(cv, x, y, w, h, 'HV battery', '');
         figure(cv, v === null ? '--' : String(Math.round(v)), '%', x + 18, y + TILE_V, 44, v === null ? C.faint : C.text, font);
         bar(cv, x, y, w, h, v === null ? 0 : v / 100, M_LIGHT);     // one colour: a full battery is not a red zone
     },

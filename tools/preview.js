@@ -1,5 +1,5 @@
 'use strict';
-// A PNG of the page from made-up values (no car): node tools/preview.js docs/1-silnik.png [scene]
+// A PNG of the page from made-up values (no car): node tools/preview.js docs/preview-hard.png [scene]
 // scenes: hard (after a fast run: hot, waiting), ok (warm, fine to switch off), cold (just started), none (no data),
 // sweep (the needle check at its top), stop (hard, then standing: the cool-down under the power dial); a third argument picks the number font (dial, dialA, num, ...)
 const fs = require('fs'), path = require('path');

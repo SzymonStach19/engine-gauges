@@ -1,7 +1,7 @@
 'use strict';
 /**
  * cooldown.js - how long the engine should still idle (or drive gently) before it is switched off, after hard driving.
- * Pure, Node 8, never throws. The rule (config.js -> cooldown; in words: ZASADY.md):
+ * Pure, Node 8, never throws. The rule (config.js -> cooldown; in words: RULES.md):
  *
  *   load  = max(boost / boostFull, torque / torqueFull), 0..1           (whichever of the two is known)
  *   heat  0..1, the turbo's heat as a number:
